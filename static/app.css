@@ -1,0 +1,54 @@
+/* mise en page commune (Contacts, Insight) : noir et blanc, angles droits */
+* { box-sizing: border-box; border-radius: 0 !important; }
+body { margin: 0; font: 13px/1.4 "Inter", system-ui, sans-serif; color: #000; background: #fff; display: flex; height: 100vh; }
+aside { width: 210px; flex: none; background: #000; color: #fff; display: flex; flex-direction: column; }
+.brand { padding: 22px 20px; font-weight: 800; font-size: 15px; letter-spacing: .14em; text-transform: uppercase; border-bottom: 1px solid #222; }
+nav a { display: block; padding: 11px 20px; color: #888; text-decoration: none; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+nav a:hover { color: #fff; }
+nav a.active { color: #fff; background: #151515; box-shadow: inset 3px 0 #fff; }
+main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+header { display: flex; align-items: flex-end; gap: 10px; padding: 28px 32px 20px; border-bottom: 1px solid #000; }
+header h1 { font-size: 26px; font-weight: 800; letter-spacing: -.02em; margin: 0; line-height: 1; }
+#status { margin: 0 auto 2px 14px; color: #777; font-size: 12px; }
+#status.err { color: #c00; }
+button { font: inherit; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding: 9px 16px; border: 1px solid #000; background: #fff; color: #000; cursor: pointer; }
+button:hover { background: #000; color: #fff; }
+button.primary { background: #000; color: #fff; }
+button.primary:hover { background: #333; }
+.me { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 16px 20px; border-top: 1px solid #222; font-size: 12px; }
+.me .dot { width: 10px; height: 10px; flex: none; }
+.me span:nth-child(2) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me { cursor: pointer; user-select: none; }
+.me:hover { background: #151515; }
+/* menu contextuel (cellules, en-têtes, profil) */
+.ctx .info { padding: 8px 14px 6px; font-size: 11px; color: #777; line-height: 1.5; cursor: default; }
+.ctx .info b { color: #000; font-size: 12px; }
+.ctx .it.danger { color: #c00; }
+.ctx .it.danger:hover { background: #c00; color: #fff; }
+.ctx { position: fixed; z-index: 50; min-width: 220px; background: #fff; border: 1px solid #000; box-shadow: 6px 6px 0 #000; padding: 4px 0; font-size: 13px; }
+.ctx .it { position: relative; display: flex; align-items: center; gap: 10px; padding: 7px 14px; cursor: pointer; user-select: none; }
+.ctx .it:hover { background: #000; color: #fff; }
+.ctx .it .k { margin-left: auto; color: #999; font-size: 11px; }
+.ctx .it:hover .k { color: #ccc; }
+.ctx .sep { height: 1px; background: #e6e6e6; margin: 4px 0; }
+.ctx .sub { display: none; position: absolute; left: 100%; top: -5px; color: #000; }
+.ctx .it:hover > .sub { display: block; }
+.ctx .sub.left { left: auto; right: 100%; }
+.ctx .sw { width: 14px; height: 14px; border: 1px solid rgba(0,0,0,.25); flex: none; }
+
+/* barres de défilement : même dessin sur toutes les pages (grille, Insight, API) */
+::-webkit-scrollbar { width: 16px; height: 16px; }
+::-webkit-scrollbar-track { background: #fff; }
+::-webkit-scrollbar-thumb { background: #000; border: 3px solid #fff; border-radius: 0; }
+::-webkit-scrollbar-thumb:hover { background: #333; border-width: 2px; }
+::-webkit-scrollbar-corner { background: #fff; }
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-color: #000 #fff; } } /* Firefox */
+/* chargement d'une page : losange qui se replie, noir sur blanc, par-dessus le contenu (barre latérale visible) */
+#loading { position: fixed; inset: 0 0 0 210px; z-index: 40; background: #fff; display: grid; place-items: center; }
+#loading[hidden] { display: none; }
+.loader { width: 50px; aspect-ratio: 1.154; position: relative; background: conic-gradient(from 120deg at 50% 64%, #0000, #000 1deg 120deg, #0000 121deg); animation: l27-0 1.5s infinite cubic-bezier(0.3, 1, 0, 1); }
+.loader:before, .loader:after { content: ''; position: absolute; inset: 0; background: inherit; transform-origin: 50% 66%; animation: l27-1 1.5s infinite; }
+.loader:after { --s: -1; }
+@keyframes l27-0 { 0%, 30% { transform: rotate(0) } 70% { transform: rotate(120deg) } 70.01%, 100% { transform: rotate(360deg) } }
+@keyframes l27-1 { 0% { transform: rotate(calc(var(--s, 1) * 120deg)) translate(0) } 30%, 70% { transform: rotate(calc(var(--s, 1) * 120deg)) translate(calc(var(--s, 1) * -5px), 10px) } 100% { transform: rotate(calc(var(--s, 1) * 120deg)) translate(0) } }
+@media (prefers-reduced-motion: reduce) { .loader, .loader:before, .loader:after { animation-duration: 6s; } }

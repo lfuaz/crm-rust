@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>CRM — Leads</title>
+<link rel="stylesheet" href="/app.css">
+<style>
+  .pager { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .pager button { padding: 9px 12px; }
+  #pagenum { padding: 7px 4px; border: 1px solid #000; font: inherit; text-align: center; outline: none; }
+  #pagenum.bad { border-color: #c00; color: #c00; }
+  .pager button:disabled { opacity: .3; pointer-events: none; }
+  #searchbar { display: flex; gap: 8px; } #searchbar[hidden] { display: none; }
+  #q { width: 280px; padding: 9px 12px; border: 1px solid #000; font: inherit; outline: none; }
+  body.searching header { background: #000; color: #fff; }
+  body.searching header #status { color: #ccc; }
+  body.searching #remotes { display: none; }
+  .wrap { flex: 1; overflow: auto; position: relative; }
+  table { border-collapse: collapse; table-layout: fixed; width: 1px; } /* fixed exige une largeur : 1px = somme des colonnes, le contenu ne redimensionne plus rien */
+  th, td { border-bottom: 1px solid #e6e6e6; border-right: 1px solid #f0f0f0; height: 38px; padding: 0 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  th { position: sticky; top: 0; background: #fff; border-bottom: 1px solid #000; font-size: 11px; font-weight: 700; color: #000; text-transform: uppercase; letter-spacing: .08em; text-align: left; z-index: 1; width: 180px; cursor: pointer; user-select: none; }
+  th:hover { background: #f5f5f5; }
+  th.ro { color: #999; font-style: italic; cursor: default; }
+  #defslot .rel { display: inline-flex; gap: 6px; } #defslot .rel input { width: 80px; }
+  #defslot [hidden], #optrow[hidden], #askrow[hidden], #asktext[hidden] { display: none; }
+  #optrow textarea { width: 100%; font: inherit; border: 1px solid #ccc; padding: 6px; resize: vertical; }
+  td.link { color: #1d4ed8; text-decoration: underline; text-decoration-color: #93c5fd; text-underline-offset: 3px; }
+  body.ctrl td.link { cursor: pointer; text-decoration-color: currentColor; }
+  td.enum { position: relative; padding-right: 26px; }
+  td.enum::after { content: ''; position: absolute; right: 10px; top: 50%; width: 6px; height: 6px; margin-top: -5px; border: solid #000; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); opacity: .55; }
+  td.enum:hover::after { opacity: 1; }
+  td select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; padding: 0 26px 0 14px; font: inherit; background: transparent; outline: none; appearance: none; -webkit-appearance: none; cursor: pointer; } /* hors du flux : un choix long n'élargit pas la colonne ; une seule flèche, celle de la cellule */
+  th.idx, td.idx { width: 76px; padding: 0 6px; text-overflow: clip; text-align: center; color: #999; font-size: 11px; position: sticky; left: 0; background: #fff; }
+  th.idx { z-index: 2; }
+  td { width: 180px; cursor: cell; }
+  tbody tr:hover td:not([class*="c-"]) { background: #fafafa; }
+  tbody tr:hover td[class*="c-"] { filter: brightness(.96); } /* survol sans perdre la couleur conditionnelle */
+  td.sel:not([class*="c-"]), tbody tr:hover td.sel:not([class*="c-"]) { background: #ececec; }
+  td.sel[class*="c-"] { filter: brightness(.9); }
+  /* cadre de la cellule active : un trait par côté, retiré quand il double un bord du tableau (en-tête, colonne #, dernière colonne, dernière ligne) */
+  td.cur { box-shadow: inset var(--l, 1px) 0 #000, inset calc(-1 * var(--r, 1px)) 0 #000, inset 0 var(--t, 1px) #000, inset 0 calc(-1 * var(--b, 1px)) #000; }
+  tbody tr:first-child td.cur { --t: 0px; }
+  tbody tr:last-child td.cur { --b: 0px; }
+  td.cur:nth-child(2) { --l: 0px; }
+  td.cur:last-child { --r: 0px; }
+  td.saving { color: #aaa; }
+  td.failed { background: #ffe5e5 !important; }
+  td input { display: block; width: 100%; margin: 0; height: 36px; border: 0; padding: 0; font: inherit; outline: none; background: transparent; }
+  tr.rowsel td.idx, tbody tr.rowsel:hover td.idx { background: #000; color: #fff; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.bool { text-align: center; }
+  th.addcol { width: 56px; text-align: center; font-size: 18px; font-weight: 400; border-left: 1px solid #000; }
+  th.addcol:hover { background: #000; color: #fff; }
+  dialog { border: 1px solid #000; padding: 0; width: 420px; box-shadow: 12px 12px 0 #000; }
+  dialog::backdrop { background: rgba(255,255,255,.75); }
+  dialog form { padding: 28px; display: grid; gap: 16px; }
+  dialog h2 { margin: 0 0 4px; font-size: 18px; font-weight: 800; letter-spacing: -.01em; }
+  dialog label { display: grid; gap: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+  dialog label.chk { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  dialog label.chk input { width: 15px; height: 15px; margin: 0; accent-color: #000; }
+  dialog label.chk[hidden] { display: none; }
+  dialog input, dialog select { font: inherit; font-size: 14px; font-weight: 400; text-transform: none; letter-spacing: 0; padding: 9px 10px; border: 1px solid #000; background: #fff; outline: none; }
+  dialog input:focus, dialog select:focus { box-shadow: inset 0 0 0 1px #000; }
+  dialog .err { color: #c00; font-size: 12px; min-height: 1em; }
+  dialog .actions { display: flex; justify-content: flex-end; gap: 8px; }
+  th.dragging { opacity: .35; }
+  th.drop-before { box-shadow: inset 3px 0 #000; }
+  th.drop-after { box-shadow: inset -3px 0 #000; }
+  td.c-green { background: #d9f7e3; } td.c-red { background: #fde0e0; } td.c-orange { background: #ffe8cc; }
+  td.c-yellow { background: #fff6bf; } td.c-blue { background: #dde9ff; } td.c-grey { background: #e9e9e9; color: #777; }
+  dialog.wide { width: 720px; }
+  .rule { display: grid; grid-template-columns: 1.2fr 1.3fr 1fr 1fr 34px; gap: 6px; }
+  .rule button { padding: 0; }
+  .swatch { display: inline-block; width: 10px; height: 10px; }
+  #rulelist { display: grid; gap: 8px; max-height: 50vh; overflow: auto; }
+  #rulelist:empty::before { content: "Aucune règle. Exemple : statut = « client » → vert."; color: #888; font-size: 13px; }
+  /* curseur flèche à la couleur du compte (posé par setCursor), sauf dans les champs texte */
+  /* sélecteurs simples (pas de body * sur 30 000 cellules : recalcul de style ruineux à chaque mutation) */
+  body, td, th, button, nav a, .ctx .it, .ctx .info, dialog, label { cursor: var(--cursor, default) !important; }
+  #remotes { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 5; }
+  .rcur { position: absolute; left: 0; top: 0; transition: transform 60ms linear; will-change: transform; }
+  .rcur svg { display: block; transform-origin: 3px 2px; transition: transform 220ms ease-out; }
+  /* chat au curseur (Alt+Entrée), façon Figma */
+  .rcur .bubble, #mychat { position: absolute; left: 14px; top: 40px; width: max-content; max-width: 260px; padding: 7px 11px; color: #fff; font-size: 13px; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .rcur .bubble[hidden], #mychat[hidden] { display: none; }
+  #mychat { position: fixed; z-index: 60; left: 0; top: 0; min-width: 120px; outline: none; cursor: text !important; }
+  #mychat:empty::before { content: 'Message…'; color: rgba(255,255,255,.75); }
+  .rcur span { position: absolute; left: 14px; top: 18px; padding: 2px 6px; font-size: 11px; font-weight: 600; color: #fff; white-space: nowrap; }
+  .rsel { position: absolute; left: 0; top: 0; border: 2px solid; pointer-events: none; transition: transform 90ms linear, width 90ms, height 90ms; }
+  .rsel b { position: absolute; right: -2px; top: -16px; padding: 0 4px; font-size: 9px; font-weight: 600; color: #fff; line-height: 14px; }
+  td.locked { box-shadow: inset 0 0 0 2px var(--lk); background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(0,0,0,.05) 6px 12px); }
+  #afkdlg form { text-align: left; }
+  #afkdlg p { margin: 0; color: #555; font-size: 13px; }
+</style>
+</head>
+<body>
+ <aside>
+  <div class="brand">CRM</div>
+  <nav><a class="active" href="/">Leads</a><a href="/insight.html">Insight</a></nav>
+  <div class="me"><span class="dot" id="medot"></span><span id="mename"></span><span>▴</span></div>
+</aside>
+<main>
+  <header>
+    <h1>Leads</h1>
+    <span id="status"></span>
+    <button id="search" title="Ctrl+F">Rechercher</button>
+    <span id="searchbar" hidden><input id="q" placeholder="Texte, #identifiant, date (10/12/2026 ou 2026-12-10)…" autocomplete="off"><button id="searchexit">Quitter la recherche</button></span>
+    <span class="pager"><button id="prev" title="Page précédente">‹</button><span id="pageinfo"></span> · page <input id="pagenum" inputmode="numeric" autocomplete="off" title="Numéro de page, puis Entrée"> / <span id="pagetotal"></span><button id="next" title="Page suivante">›</button></span>
+    <button id="add" class="primary" title="Ctrl+Entrée">+ Nouveau</button>
+  </header>
+  <div class="wrap"><table id="grid"><thead></thead><tbody></tbody></table><div id="remotes"></div></div>
+</main>
+<dialog id="coldlg">
+  <form method="dialog" id="colform">
+    <h2 id="coltitle">Nouvelle propriété</h2>
+    <label>Nom <input name="name" required pattern="[a-z][a-z0-9_]{0,63}" placeholder="ex. chiffre_affaires" autocomplete="off"></label>
+    <label>Type
+      <select name="type">
+        <option value="text">Texte — un nom, une adresse, une note…</option>
+        <option value="integer">Nombre entier — une quantité, un âge…</option>
+        <option value="decimal">Nombre à virgule — un montant, un prix…</option>
+        <option value="boolean">Oui / Non — une case à cocher</option>
+        <option value="date">Date — un jour du calendrier</option>
+        <option value="enum">Liste de choix — un statut, une catégorie…</option>
+      </select>
+    </label>
+    <label id="optrow" hidden>Choix possibles (un par ligne) <textarea name="options" rows="5" placeholder="Prospect&#10;Client&#10;Perdu"></textarea></label>
+    <label>Valeur par défaut <span id="defslot"></span></label>
+    <label id="rorow" class="chk"><input type="checkbox" name="readonly"> Lecture seule (champ non modifiable)</label>
+    <div class="err" id="colerr"></div>
+    <div class="actions">
+      <button type="button" id="colcancel">Annuler</button>
+      <button type="submit" class="primary">Créer</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="askdlg">
+  <form method="dialog" id="askform">
+    <h2 id="asktitle"></h2>
+    <p id="asktext"></p>
+    <label id="askrow">Valeur <input name="value" maxlength="255" autocomplete="off"></label>
+    <div class="actions">
+      <button type="button" id="askcancel">Annuler</button>
+      <button type="submit" class="primary" id="askok">OK</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="afkdlg">
+  <form method="dialog">
+    <h2>Vous êtes absent</h2>
+    <p>Aucune activité depuis 2 minutes : les autres ne voient plus votre curseur et vos cellules sont déverrouillées.</p>
+    <div class="actions"><button class="primary" autofocus>Je suis là</button></div>
+  </form>
+</dialog>
+<dialog id="ruledlg" class="wide">
+  <form method="dialog" id="ruleform">
+    <h2>Couleurs conditionnelles</h2>
+    <div style="font-size:12px;color:#666">La première règle vérifiée colore la cellule.</div>
+    <div id="rulelist"></div>
+    <div><button type="button" id="ruleadd">+ Ajouter une règle</button></div>
+    <div class="err" id="ruleerr"></div>
+    <div class="actions">
+      <button type="button" id="rulecancel">Annuler</button>
+      <button type="submit" class="primary">Enregistrer</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="/app.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const thead = $('#grid thead'), tbody = $('#grid tbody'), statusEl = $('#status');
+let cols = [], meta = {}, rows = [], rules = [];
+let cur = { r: 0, c: 0 }, anchor = null, extra = [], dragging = false; // extra = plages figées par Ctrl+clic // anchor = début de la plage sélectionnée (Maj+flèches/clic)
+let editing = null, sort = null, rendering = false;
+// pagination : seules les PAGE lignes de la page courante sont dans le DOM ; les index de ligne restent globaux
+const PAGE = 200;
+let page = 0;
+const pageStart = () => page * PAGE, pages = () => Math.max(1, Math.ceil(rows.length / PAGE));
+function updatePager() {
+  $('#pageinfo').textContent = `${rows.length ? pageStart() + 1 : 0}–${Math.min(rows.length, pageStart() + PAGE)} sur ${rows.length}`;
+  const n = $('#pagenum');
+  if (document.activeElement !== n) n.value = page + 1; // ne pas écraser une saisie en cours
+  n.classList.remove('bad');
+  n.style.width = `${String(pages()).length + 2}ch`;
+  $('#pagetotal').textContent = pages();
+  $('#prev').disabled = page === 0; $('#next').disabled = page >= pages() - 1;
+}
+const onPage = r => r >= pageStart() && r < pageStart() + PAGE;
+function goPage(p, r) {
+  p = Math.max(0, Math.min(pages() - 1, p));
+  if (p !== page) { endEdit(true); page = p; sendPage(); }
+  if (r !== undefined) cur.r = r; else if (!onPage(cur.r)) { cur.r = Math.min(pageStart(), rows.length - 1); anchor = null; extra = []; }
+  render();
+  wrap.scrollTop = Math.max(0, (cur.r - pageStart() - 5) * (geo?.rowH ?? 39));
+}
+
+function setStatus(msg, isErr) { statusEl.textContent = msg; statusEl.className = isErr ? 'err' : ''; }
+
+async function api(method, url, body) {
+  const res = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) });
+  if (res.status === 401) { location.replace('/login.html'); throw new Error('session expirée'); }
+  if (!res.ok) throw new Error(await res.text() || res.status);
+  return res.status === 204 ? null : res.json();
+}
+
+async function load() {
+  const data = await api('GET', '/api/leads');
+  cols = data.columns.map(c => c.name); meta = Object.fromEntries(data.columns.map(c => [c.name, c])); rows = data.rows; rules = data.rules || [];
+  cur.r = Math.max(0, Math.min(cur.r, rows.length - 1)); cur.c = Math.max(0, Math.min(cur.c, cols.length - 1)); anchor = null; extra = [];
+  render();
+  setStatus(rows.length + ' lignes');
+}
+
+const TYPE_LABEL = { text: 'Texte', integer: 'Nombre entier', decimal: 'Nombre à virgule', boolean: 'Oui / Non', date: 'Date', enum: 'Liste de choix', datetime: 'Date et heure (automatique)' };
+const UNITS = { d: ['jour', 'jours'], w: ['semaine', 'semaines'], m: ['mois', 'mois'], y: ['an', 'ans'] };
+const ro = col => !!meta[col]?.readonly;
+// "today+7d" → "aujourd'hui + 7 jours"
+function dateExprLabel(e) {
+  const m = /^today(?:([+-])(\d+)([dwmy]))?$/.exec(e || '');
+  if (!m) return null;
+  return m[1] ? `aujourd'hui ${m[1] === '+' ? '+' : '−'} ${m[2]} ${UNITS[m[3]][+m[2] > 1 ? 1 : 0]}` : "aujourd'hui";
+}
+function fmt(col, v) {
+  if (v === null || v === undefined) return '';
+  const t = meta[col].type;
+  if (t === 'boolean') return v ? '✓' : '—';
+  if (t === 'decimal') return Number(v).toLocaleString('fr-FR', { maximumFractionDigits: 6 });
+  if (t === 'date' || t === 'datetime') return String(v).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1'); // stocké ISO, affiché JJ/MM/AAAA
+  return String(v);
+}
+// mise en forme conditionnelle : nombres comparés en nombres, sinon texte sans casse
+function match(rule, v) {
+  const empty = v === null || v === undefined || v === '';
+  if (rule.op === 'empty') return empty;
+  if (rule.op === 'notempty') return !empty;
+  if (empty) return false;
+  const t = meta[rule.col].type;
+  let a = v, b = rule.value;
+  if (t === 'boolean') b = ['1', 'oui', 'true', 'vrai'].includes(String(b).toLowerCase()) ? 1 : 0;
+  const na = Number(a), nb = Number(String(b).replace(',', '.'));
+  const numeric = t !== 'text' && t !== 'date' && !isNaN(na) && !isNaN(nb);
+  if (!numeric) { a = String(a).toLowerCase(); b = String(b).toLowerCase(); }
+  const x = numeric ? na : a, y = numeric ? nb : b;
+  switch (rule.op) {
+    case 'eq': return x === y;
+    case 'neq': return x !== y;
+    case 'contains': return String(a).toLowerCase().includes(String(b).toLowerCase());
+    case 'gt': return x > y;
+    case 'lt': return x < y;
+  }
+  return false;
+}
+// email → mailto:, téléphone → tel:, domaine ou URL → https:// (texte seulement)
+function linkOf(col, v) {
+  if (meta[col].type !== 'text' || !v) return null;
+  const t = String(v).trim();
+  if (/^[^\s@:\/]+@[^\s@]+\.[^\s@]+$/.test(t)) return 'mailto:' + t; // pas de ":" ni "/" avant @ (javascript:…@x.com)
+  // téléphone : chiffres avec espaces . - ( ), + international, 8 à 15 chiffres
+  if (/^\+?[\d\s.()-]+$/.test(t) && /^\d{8,15}$/.test(t.replace(/\D/g, ''))) return 'tel:' + (t.startsWith('+') ? '+' : '') + t.replace(/\D/g, '');
+  if (/^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(:\d+)?(\/\S*)?$/i.test(t)) return /^https?:/i.test(t) ? t : 'https://' + t;
+  return null;
+}
+function paintCell(td, col, v) {
+  td.className = cellClass(col);
+  if (linkOf(col, v)) { td.classList.add('link'); td.title = 'Ctrl+clic pour ouvrir'; } else td.removeAttribute('title');
+  const rule = rules.find(r => r.col === col && match(r, v));
+  if (rule) td.classList.add('c-' + rule.color);
+}
+function cellClass(col) { const t = meta[col].type; return t === 'integer' || t === 'decimal' ? 'num' : t === 'boolean' ? 'bool' : t === 'enum' ? 'enum' : ''; }
+
+function render() {
+  const ed = editing;
+  rendering = true;
+  ed?.input.remove(); // le champ en cours d'édition survit au redessin (événement distant, tri…)
+  thead.innerHTML = '<tr><th class="idx">#</th>' + cols.map(c =>
+    `<th data-col="${esc(c)}" draggable="${!ro(c)}"${ro(c) ? ' class="ro"' : ''}>${esc(c)}${sort?.col === c ? (sort.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')
+    + '<th class="addcol" title="Ajouter une propriété">+</th></tr>';
+  tbody.innerHTML = '';
+  lockedTds.clear();
+  const frag = document.createDocumentFragment();
+  page = Math.min(page, pages() - 1);
+  rows.slice(pageStart(), pageStart() + PAGE).forEach((row, i) => frag.appendChild(buildRow(row, pageStart() + i)));
+  updatePager();
+  tbody.appendChild(frag);
+  if (ed) {
+    const r = rowIndex(ed.id);
+    if (r < 0) { clearTimeout(ed.timer); editing = null; sendBin(new Uint8Array([6])); setStatus('Ligne supprimée par quelqu\'un d\'autre', true); }
+    else if (!onPage(r)) { editing = null; ed.input.remove(); clearTimeout(ed.timer); save(r, ed.c, ed.input.value); sendBin(new Uint8Array([6])); }
+    else { ed.r = r; const td = cell(r, ed.c); td.textContent = ''; td.append(ed.input); ed.input.focus(); }
+  }
+  rendering = false;
+  measure();
+  paint();
+  placeAll();
+  applyLocks();
+}
+
+const cell = (r, c) => onPage(r) ? tbody.rows[r - pageStart()]?.cells[c + 1] : undefined;
+function buildRow(row, r) {
+  const tr = document.createElement('tr');
+  // position dans la feuille ; en recherche, l'identifiant (la position ne veut plus rien dire)
+  tr.innerHTML = `<td class="idx" title="identifiant ${row.id}">${searching ? '#' + row.id : r + 1}</td>`;
+  cols.forEach((col, c) => {
+    const td = document.createElement('td');
+    td.textContent = fmt(col, row[col]);
+    paintCell(td, col, row[col]);
+    td.dataset.r = r; td.dataset.c = c;
+    tr.appendChild(td);
+  });
+  return tr;
+}
+// ligne ajoutée ailleurs : on l'ajoute en bas sans tout redessiner (garde l'édition et la liste ouverte)
+function appendRow(row) {
+  if (rows.some(x => x.id === row.id)) return;
+  rows.push(row);
+  if (onPage(rows.length - 1)) tbody.appendChild(buildRow(row, rows.length - 1)); // sinon : sur une page suivante
+  updatePager();
+}
+
+function range() {
+  const a = anchor || cur;
+  return { r0: Math.min(a.r, cur.r), r1: Math.max(a.r, cur.r), c0: Math.min(a.c, cur.c), c1: Math.max(a.c, cur.c) };
+}
+
+// toutes les plages (Ctrl), la plage active en dernier ; chaque cellule une seule fois
+function ranges() { return [...extra, range()]; }
+function eachSel(fn) {
+  const seen = new Set();
+  for (const { r0, r1, c0, c1 } of ranges())
+    for (let r = r0; r <= Math.min(r1, rows.length - 1); r++) for (let c = c0; c <= Math.min(c1, cols.length - 1); c++)
+      if (!seen.has(r * 65536 + c)) { seen.add(r * 65536 + c); fn(r, c); }
+}
+const inSel = p => ranges().some(({ r0, r1, c0, c1 }) => p.r >= r0 && p.r <= r1 && p.c >= c0 && p.c <= c1);
+function clearSel() { eachSel((r, c) => save(r, c, '')); }
+function paint() {
+  tbody.querySelectorAll('.sel,.cur').forEach(td => td.classList.remove('sel', 'cur'));
+  tbody.querySelectorAll('.rowsel').forEach(tr => tr.classList.remove('rowsel'));
+  if (!rows.length) return;
+  eachSel((r, c) => cell(r, c)?.classList.add('sel'));
+  const td = cell(cur.r, cur.c);
+  if (!td) return queueSelection();
+  td.classList.add('cur');
+  td.parentElement.classList.add('rowsel');
+  td.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  queueSelection();
+}
+
+function move(dr, dc, extend) {
+  if (!rows.length) return;
+  if (extend) anchor ??= { ...cur }; else { anchor = null; extra = []; }
+  cur.r = Math.max(0, Math.min(rows.length - 1, cur.r + dr));
+  cur.c = Math.max(0, Math.min(cols.length - 1, cur.c + dc));
+  if (!onPage(cur.r)) return goPage(Math.floor(cur.r / PAGE), cur.r); // flèches au bord : page voisine
+  paint();
+}
+
+const DEBOUNCE_MS = 150;
+const lastReq = {}; // dernière requête par cellule : une réponse plus ancienne est ignorée
+
+// live = enregistrement pendant la frappe : ne touche pas au champ en cours et ne revient pas en arrière sur une saisie partielle
+// --- annuler / rétablir (Ctrl+Z, Ctrl+Y) : valeurs de cellules ; les modifications d'un même geste (coller, effacer une plage) forment un seul pas
+const undoStack = [], redoStack = [];
+let undoGroup = null;
+function record(id, col, old, now) {
+  if (!undoGroup) {
+    undoStack.push(undoGroup = []);
+    if (undoStack.length > 200) undoStack.shift();
+    redoStack.length = 0;
+    queueMicrotask(() => { undoGroup = null; });
+  }
+  undoGroup.push({ id, col, old, now });
+}
+function undoRedo(undo) {
+  if (editing) endEdit(true);
+  const g = (undo ? undoStack : redoStack).pop();
+  if (!g) { setStatus(undo ? 'Rien à annuler' : 'Rien à rétablir'); return; }
+  (undo ? redoStack : undoStack).push(g);
+  let n = 0;
+  for (const e of undo ? [...g].reverse() : g) {
+    const r = rowIndex(e.id), c = cols.indexOf(e.col);
+    if (r < 0 || c < 0) continue; // ligne ou colonne supprimée depuis
+    save(r, c, undo ? e.old : e.now, false, false); n++;
+  }
+  setStatus(`${undo ? 'Annulé' : 'Rétabli'} : ${n} cellule(s)`);
+}
+
+// écritures d'un même geste (coller, effacer une plage, annuler…) : regroupées en un seul PATCH /api/leads/batch,
+// une transaction côté serveur (tout ou rien) ; la saisie en direct garde son PATCH unitaire
+let pending = null;
+function batched(id, field, value) {
+  if (!pending) {
+    pending = [];
+    queueMicrotask(async () => {
+      const list = pending; pending = null;
+      try {
+        const res = await api('PATCH', '/api/leads/batch', list.map(({ id, field, value }) => ({ id, field, value })));
+        list.forEach((p, i) => p.ok(res[i]));
+      } catch (e) { list.forEach(p => p.ko(e)); }
+    });
+  }
+  return new Promise((ok, ko) => pending.push({ id, field, value, ok, ko }));
+}
+
+async function save(r, c, value, live, track = true) {
+  const row = rows[r], col = cols[c];
+  if (searching || ro(col) || row[col] === value) return;
+  if (!live && track) record(row.id, col, row[col], value);
+  const key = row.id + ':' + col, seq = lastReq[key] = (lastReq[key] || 0) + 1;
+  const old = row[col];
+  const td = live ? null : cell(r, c);
+  if (td) { td.textContent = fmt(col, value); td.classList.add('saving'); td.classList.remove('failed'); }
+  try {
+    // le serveur renvoie la valeur typée (ex. "3,5" → 3.5)
+    const res = live ? await api('PATCH', `/api/leads/${row.id}`, { field: col, value }) : await batched(row.id, col, value), v = res.value;
+    if (seq !== lastReq[key]) return;
+    row[col] = v;
+    setUpdated(row, res.updated_at);
+    // réponse d'une saisie en direct arrivée après la fin d'édition : on repeint aussi
+    const shown = td || (!(editing && editing.id === row.id && editing.c === c) && cell(rowIndex(row.id), c));
+    if (shown) { shown.textContent = fmt(col, v); paintCell(shown, col, v); }
+    setStatus('Enregistré');
+  } catch (e) {
+    if (seq !== lastReq[key]) return;
+    if (live) { setStatus('Saisie en cours : ' + e.message, true); return; }
+    row[col] = old;
+    if (td) { td.textContent = fmt(col, old); td.classList.add('failed'); }
+    setStatus('Erreur : ' + e.message, true);
+  } finally { td?.classList.remove('saving'); }
+}
+
+function startEdit(initial) {
+  if (!rows.length) return;
+  const col = cols[cur.c], t = meta[col].type;
+  if (searching) { setStatus('Vue de recherche : lecture seule', true); return; }
+  if (ro(col)) { setStatus('Champ automatique, non modifiable', true); return; }
+  const holder = lockedBy(cur.r, cur.c);
+  if (holder) { setStatus(`En cours d'édition par ${holder}`, true); return; }
+  if (t === 'boolean') { save(cur.r, cur.c, !rows[cur.r][col]); return; } // booléen : bascule directe
+  const td = cell(cur.r, cur.c);
+  const v = rows[cur.r][col] ?? '';
+  let input;
+  if (t === 'enum') { // liste déroulante ; une valeur retirée de la liste reste affichée tant qu'on ne la change pas
+    input = document.createElement('select');
+    const opts = ['', ...meta[col].options];
+    if (!opts.includes(v)) opts.push(v);
+    input.innerHTML = opts.map(o => `<option value="${esc(o)}">${o === '' ? '(vide)' : esc(o)}</option>`).join('');
+    input.value = v;
+    initial = undefined;
+    input.addEventListener('change', () => endEdit(true)); // un choix = validé
+  } else {
+    input = document.createElement('input');
+    if (t === 'date' && initial === undefined) input.type = 'date';
+    input.value = initial ?? v;
+    input.maxLength = 255;
+  }
+  td.textContent = '';
+  td.appendChild(input);
+  input.focus();
+  if (input.tagName === 'SELECT') try { input.showPicker(); } catch {} // ouvre la liste directement (navigateurs récents)
+  const ed = editing = { r: cur.r, c: cur.c, id: rows[cur.r].id, input, orig: rows[cur.r][col], timer: 0 };
+  sendLock(ed.id, ed.c);
+  input.addEventListener('input', () => {
+    clearTimeout(ed.timer);
+    ed.timer = setTimeout(() => save(ed.r, ed.c, input.value, true), DEBOUNCE_MS);
+  });
+  if (initial !== undefined) input.dispatchEvent(new Event('input')); // frappe qui a ouvert l'édition
+  // sortie de la grille (clic ailleurs, autre onglet ou fenêtre) : on valide et on libère le verrou
+  input.addEventListener('blur', () => { if (editing === ed && !rendering) endEdit(true); });
+}
+
+function endEdit(commit) {
+  if (!editing) return;
+  const { r, c, input, orig, timer } = editing;
+  clearTimeout(timer);
+  editing = null;
+  sendBin(new Uint8Array([6])); // libère le verrou
+  const td = cell(r, c);
+  td.textContent = fmt(cols[c], rows[r][cols[c]]);
+  paintCell(td, cols[c], rows[r][cols[c]]); // lien, couleur conditionnelle : à jour dès la fin de saisie
+  // validation : envoi immédiat de la valeur finale ; Échap : on remet la valeur d'avant l'édition
+  save(r, c, commit ? input.value : orig, false, false);
+  // un pas d'annulation par édition, de la valeur d'avant à la valeur finale (les envois en direct ne comptent pas)
+  if (commit && String(orig ?? '') !== input.value) record(rows[r].id, cols[c], orig, input.value);
+}
+
+// Ctrl maintenu : les liens se signalent (curseur main)
+for (const ev of ['keydown', 'keyup']) addEventListener(ev, e => document.body.classList.toggle('ctrl', e.ctrlKey || e.metaKey));
+addEventListener('blur', () => document.body.classList.remove('ctrl'));
+// --- souris
+tbody.addEventListener('mousedown', e => {
+  const td = e.target.closest('td[data-r]');
+  if (!td || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  endEdit(true);
+  if (e.button !== 0) return; // clic droit : géré par le menu contextuel
+  e.preventDefault(); // pas de sélection de texte pendant le glisser
+  const pos = { r: +td.dataset.r, c: +td.dataset.c };
+  // Ctrl+clic sur un email / domaine : on navigue au lieu d'ajouter une plage
+  const href = (e.ctrlKey || e.metaKey) && linkOf(cols[pos.c], rows[pos.r][cols[pos.c]]);
+  if (href) { if (/^https?:/i.test(href)) window.open(href, '_blank', 'noopener'); else location.href = href; return; } // mailto:/tel: : appli système, pas d'onglet vide
+  if (e.shiftKey) anchor ??= { ...cur }; // Maj : étend la plage active
+  else {
+    if (e.ctrlKey || e.metaKey) extra.push(range()); // Ctrl : garde la sélection et en ajoute une
+    else extra = [];
+    anchor = { ...pos };
+  }
+  const wasCur = cur.r === pos.r && cur.c === pos.c && !anchor;
+  cur = pos; dragging = true;
+  paint();
+  // liste de choix : clic sur la flèche, ou re-clic sur la cellule active → ouvre la liste
+  if (td.classList.contains('enum') && !e.shiftKey && !e.ctrlKey && !e.metaKey && (wasCur || e.offsetX > td.clientWidth - 28)) {
+    dragging = false;
+    startEdit();
+  }
+});
+// glisser : la plage active suit la souris
+tbody.addEventListener('mouseover', e => {
+  if (!dragging) return;
+  const td = e.target.closest('td[data-r]');
+  if (!td || (+td.dataset.r === cur.r && +td.dataset.c === cur.c)) return;
+  cur = { r: +td.dataset.r, c: +td.dataset.c };
+  paint();
+});
+addEventListener('mouseup', () => { dragging = false; });
+tbody.addEventListener('dblclick', e => { if (e.target.closest('td[data-r]')) startEdit(); });
+thead.addEventListener('click', e => {
+  if (e.target.closest('.addcol')) { openColDialog(); return; }
+  const col = e.target.closest('th[data-col]')?.dataset.col;
+  if (!col) return;
+  sortBy(col, sort?.col === col ? -sort.dir : 1);
+});
+
+function sortBy(col, dir) {
+  sort = { col, dir };
+  rows.sort((a, b) => String(a[col] ?? '').localeCompare(String(b[col] ?? ''), 'fr', { numeric: true }) * dir);
+  render();
+}
+
+// --- réordonner les colonnes par glisser-déposer
+let dragCol = null;
+const clearDrop = () => thead.querySelectorAll('.drop-before,.drop-after').forEach(th => th.classList.remove('drop-before', 'drop-after'));
+thead.addEventListener('dragstart', e => {
+  const th = e.target.closest('th[data-col]');
+  if (!th || searching) { e.preventDefault(); return; }
+  endEdit(true);
+  dragCol = th.dataset.col;
+  th.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', dragCol);
+});
+thead.addEventListener('dragover', e => {
+  const th = e.target.closest('th[data-col]');
+  if (!dragCol || !th) return;
+  e.preventDefault();
+  clearDrop();
+  const after = e.offsetX > th.offsetWidth / 2;
+  th.classList.add(after ? 'drop-after' : 'drop-before');
+});
+// défilement pendant le glisser d'une colonne : zone de 60 px après la colonne # (gauche) et au bord droit
+document.querySelector('.wrap').addEventListener('dragover', e => { // wrap n'est déclaré que plus bas (const)
+  if (!dragCol) return;
+  const w = e.currentTarget, r = w.getBoundingClientRect(), left = r.left + (thead.rows[0]?.cells[0].offsetWidth ?? 76), zone = 60;
+  if (e.clientX < left + zone) w.scrollLeft -= Math.ceil((left + zone - e.clientX) / 3);
+  else if (e.clientX > r.right - zone) w.scrollLeft += Math.ceil((e.clientX - (r.right - zone)) / 3);
+});
+thead.addEventListener('dragend', () => { dragCol = null; clearDrop(); thead.querySelector('.dragging')?.classList.remove('dragging'); });
+thead.addEventListener('drop', async e => {
+  const th = e.target.closest('th[data-col]');
+  if (!dragCol || !th || th.dataset.col === dragCol || ro(th.dataset.col)) return;
+  e.preventDefault();
+  const after = th.classList.contains('drop-after');
+  const curCol = cols[cur.c], prev = [...cols];
+  cols.splice(cols.indexOf(dragCol), 1);
+  cols.splice(cols.indexOf(th.dataset.col) + (after ? 1 : 0), 0, dragCol);
+  cur.c = cols.indexOf(curCol); anchor = null; extra = [];
+  render();
+  try { await api('PUT', '/api/columns/order', cols.filter(c => !AUTO_COLS.includes(c))); setStatus('Ordre enregistré'); }
+  catch (err) { cols = prev; cur.c = cols.indexOf(curCol); render(); setStatus('Erreur : ' + err.message, true); }
+});
+
+// --- clic droit : menu navigateur désactivé, remplacé par le menu maison
+document.addEventListener('contextmenu', e => {
+  if (e.target.closest('dialog')) return; // champs des modales : menu natif gardé
+  e.preventDefault();
+  if (searching) return; // lecture seule : pas de menu d'édition
+  const th = e.target.closest('th[data-col]');
+  if (th && !dlg.open && !ruleDlg.open) { endEdit(true); return openMenu(e.clientX, e.clientY, headerMenu(th.dataset.col)); }
+  const td = e.target.closest('td[data-r]');
+  if (!td || document.querySelector('dialog[open]')) return closeMenu();
+  endEdit(true);
+  // clic droit hors de la sélection : sélectionne la cellule visée, comme Excel
+  const pos = { r: +td.dataset.r, c: +td.dataset.c };
+  if (!inSel(pos)) { cur = pos; anchor = null; extra = []; paint(); }
+  openMenu(e.clientX, e.clientY, cellMenu());
+});
+
+// --- menu contextuel : ajouter une entrée = ajouter un objet { label, key?, action? | sub? } ou 'sep'
+const SWATCH = { green: '#d9f7e3', red: '#fde0e0', orange: '#ffe8cc', yellow: '#fff6bf', blue: '#dde9ff', grey: '#e9e9e9' };
+async function persistRules(next) {
+  await api('PUT', '/api/rules', next);
+  rules = next; render();
+}
+function cellMenu() {
+  const col = cols[cur.c], v = rows[cur.r][col], shown = fmt(col, v);
+  const isMine = r => r.col === col && r.op === 'eq' && String(r.value).toLowerCase() === String(v ?? '').toLowerCase();
+  const label = shown === '' ? `« ${col} » vide` : `« ${shown.length > 20 ? shown.slice(0, 20) + '…' : shown} »`;
+  const colorRule = c => persistRules([shown === '' ? { col, op: 'empty', value: '', color: c } : { col, op: 'eq', value: meta[col].type === 'boolean' ? (v ? 'oui' : 'non') : String(v), color: c },
+    ...rules.filter(r => !isMine(r) && !(shown === '' && r.col === col && r.op === 'empty'))])
+    .then(() => setStatus('Couleur appliquée'), err => setStatus('Erreur : ' + err.message, true));
+  const choices = meta[col].type !== 'enum' ? [] : [
+    { label: 'Choisir', sub: ['', ...meta[col].options].map(o => ({ label: o === '' ? '(vide)' : o, action: () => setChoice(o) })) },
+    { label: 'Ajouter un choix à la liste…', action: () => addChoice(col) },
+    'sep',
+  ];
+  return [
+    ...choices,
+    { label: 'Colorer ' + label, sub: Object.entries(COLORS).map(([k, l]) => ({ label: l, swatch: SWATCH[k], action: () => colorRule(k) })) },
+    { label: 'Retirer la couleur de cette valeur', action: () => persistRules(rules.filter(r => !isMine(r) && !(shown === '' && r.col === col && r.op === 'empty'))).then(() => setStatus('Couleur retirée')) },
+    { label: 'Couleurs conditionnelles…', action: openRuleDialog },
+    'sep',
+    { label: 'Modifier', key: 'F2', action: () => startEdit() },
+    { label: 'Effacer', key: 'Suppr', action: clearSel },
+    { label: 'Copier', key: 'Ctrl+C', action: () => document.execCommand('copy') },
+    { label: 'Couper', key: 'Ctrl+X', action: () => document.execCommand('cut') },
+    'sep',
+    { label: 'Nouvelle ligne', key: 'Ctrl+Entrée', action: () => addRow() },
+    { label: 'Supprimer la ligne', key: 'Ctrl+Suppr', action: () => delRow() },
+    'sep',
+    { label: 'Nouvelle propriété…', action: () => openColDialog() },
+  ];
+}
+function headerMenu(col) {
+  const m = meta[col], d = m.default == null ? 'aucune' : m.type === 'boolean' ? (m.default === '1' ? 'oui' : 'non') : dateExprLabel(m.default) ?? m.default;
+  const items = [
+    { info: `<b>${esc(col)}</b><br>Type : ${TYPE_LABEL[m.type]}` + (m.type === 'enum' ? `<br>Choix : ${esc(m.options.join(', '))}` : '') + (m.readonly ? '' : `<br>Valeur par défaut : ${esc(d)}`) },
+    'sep',
+    { label: 'Modifier la propriété…', action: () => openColDialog(col) },
+    { label: 'Trier de A à Z', action: () => sortBy(col, 1) },
+    { label: 'Trier de Z à A', action: () => sortBy(col, -1) },
+    { label: 'Couleurs conditionnelles…', action: openRuleDialog },
+    'sep',
+    { label: 'Nouvelle propriété…', action: () => openColDialog() },
+    { label: 'Supprimer la propriété', danger: true, action: () => dropColumn(col) },
+  ];
+  return m.readonly ? items.filter(i => i === 'sep' || !/^(Modifier|Supprimer)/.test(i.label ?? '')) : items;
+}
+// horodatage de modification renvoyé par le serveur
+function setUpdated(row, at) {
+  if (!at) return;
+  row.updated_at = at;
+  const r = rowIndex(row.id), c = cols.indexOf('updated_at'), td = r >= 0 && c >= 0 && cell(r, c);
+  if (td) { td.textContent = at; paintCell(td, 'updated_at', at); }
+}
+// modale de l'app à la place de prompt()/confirm() : résout la saisie (input), true (confirmation) ou null (annulé)
+function ask({ title, text = '', input = false, ok = 'OK' }) {
+  const d = $('#askdlg'), f = $('#askform');
+  $('#asktitle').textContent = title; $('#asktext').textContent = text; $('#asktext').hidden = !text;
+  $('#askrow').hidden = !input; $('#askok').textContent = ok;
+  f.elements.value.value = ''; f.elements.value.required = input;
+  return new Promise(resolve => {
+    const done = v => { d.onclose = null; d.close(); resolve(v); };
+    f.onsubmit = e => { e.preventDefault(); done(input ? f.elements.value.value.trim() : true); };
+    $('#askcancel').onclick = () => done(null);
+    d.onclose = () => resolve(null); // Échap
+    d.showModal();
+    (input ? f.elements.value : $('#askok')).focus();
+  });
+}
+// applique un choix à toute la sélection, comme une saisie
+function setChoice(v) { eachSel((r, c) => { if (cols[c] === cols[cur.c]) save(r, c, v); }); }
+async function addChoice(col) {
+  const v = await ask({ title: 'Ajouter un choix', text: `Nouveau choix pour « ${col} »`, input: true, ok: 'Ajouter' });
+  if (!v) return;
+  if (meta[col].options.includes(v)) return setChoice(v);
+  try {
+    const c = await api('PATCH', `/api/column/${encodeURIComponent(col)}`, { options: [...meta[col].options, v] });
+    meta[col] = c;
+    setChoice(v); // le nouveau choix est aussitôt appliqué à la sélection
+    setStatus(`Choix « ${v} » ajouté`);
+  } catch (err) { setStatus('Erreur : ' + err.message, true); }
+}
+async function dropColumn(col) {
+  if (!await ask({ title: 'Supprimer la propriété', text: `Supprimer « ${col} » et toutes ses valeurs ? Action irréversible.`, ok: 'Supprimer' })) return;
+  try {
+    await api('DELETE', `/api/column/${encodeURIComponent(col)}`);
+    cols = cols.filter(c => c !== col); delete meta[col];
+    rules = rules.filter(r => r.col !== col);
+    rows.forEach(r => delete r[col]);
+    if (sort?.col === col) sort = null;
+    cur.c = Math.min(cur.c, cols.length - 1); anchor = null; extra = [];
+    render(); setStatus(`Propriété « ${col} » supprimée`);
+  } catch (err) { setStatus('Erreur : ' + err.message, true); }
+}
+document.querySelector('.wrap').addEventListener('scroll', closeMenu);
+
+// --- chat au curseur : Alt+Entrée ouvre une bulle qui suit la souris, le texte part en direct à la même page
+// bulle éditable (même rendu que chez les autres : s'élargit puis passe à la ligne)
+const myChat = Object.assign(document.createElement('div'), { id: 'mychat', hidden: true, contentEditable: 'plaintext-only', spellcheck: false });
+const CHAT_MAX = 100;
+const chatText = () => myChat.textContent.replace(/\n/g, ' ');
+document.body.appendChild(myChat);
+let myColor = '#000', mouse = { x: 0, y: 0 }, chatSendT = 0, chatHideT = 0, chatSent = '';
+addEventListener('mousemove', e => {
+  mouse = { x: e.clientX, y: e.clientY };
+  if (!myChat.hidden) myChat.style.transform = `translate(${mouse.x + 14}px, ${mouse.y + 22}px)`;
+}, { passive: true });
+function sendChat(text) {
+  if (text === chatSent) return;
+  chatSent = text;
+  const bytes = new TextEncoder().encode(text), b = new Uint8Array(1 + bytes.length);
+  b[0] = 12; b.set(bytes, 1);
+  sendBin(b.buffer);
+}
+function openChat() {
+  clearTimeout(chatHideT);
+  myChat.style.background = myColor;
+  myChat.style.transform = `translate(${mouse.x + 14}px, ${mouse.y + 22}px)`;
+  myChat.textContent = ''; myChat.hidden = false; myChat.focus();
+}
+// keep : Entrée/clic ailleurs → la bulle reste 4 s chez les autres ; Échap → effacée tout de suite
+function closeChat(keep) {
+  if (myChat.hidden) return;
+  myChat.hidden = true;
+  clearTimeout(chatSendT);
+  sendChat(keep ? chatText().trim() : '');
+  if (keep) chatHideT = setTimeout(() => sendChat(''), 4000);
+}
+myChat.addEventListener('input', () => { // au plus un envoi / 50 ms, le dernier état part toujours
+  if (myChat.textContent.length > CHAT_MAX) { // limite : on coupe et on remet le curseur à la fin
+    myChat.textContent = myChat.textContent.slice(0, CHAT_MAX);
+    getSelection().selectAllChildren(myChat); getSelection().collapseToEnd();
+  }
+  clearTimeout(chatSendT);
+  chatSendT = setTimeout(() => sendChat(chatText()), 50);
+});
+myChat.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); closeChat(true); }
+  else if (e.key === 'Escape') { e.preventDefault(); closeChat(false); }
+});
+myChat.addEventListener('blur', () => closeChat(true));
+
+// --- clavier
+document.addEventListener('keydown', e => {
+  if (e.target === myChat || e.target.id === 'q' || e.target.id === 'pagenum') return; // la bulle de chat et la recherche gardent leurs touches
+  if ((e.ctrlKey || e.metaKey) && e.key === 'f' && !document.querySelector('dialog[open]')) { e.preventDefault(); return enterSearch(); }
+  if (e.altKey && e.key === 'Enter' && !document.querySelector('dialog[open]')) { e.preventDefault(); return openChat(); }
+  if (menuEl) { if (e.key === 'Escape') closeMenu(); e.preventDefault(); return; }
+  if (document.querySelector('dialog[open]')) return; // une modale ouverte garde le clavier
+  if (editing) {
+    if (e.key === 'Enter') { e.preventDefault(); endEdit(true); move(e.shiftKey ? -1 : 1, 0); }
+    else if (e.key === 'Tab') { e.preventDefault(); endEdit(true); move(0, e.shiftKey ? -1 : 1); }
+    else if (e.key === 'Escape') { endEdit(false); }
+    return;
+  }
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) { e.preventDefault(); undoRedo(k === 'z' && !e.shiftKey); return; }
+  if (e.ctrlKey && e.key === 'Enter') { e.preventDefault(); addRow(); return; }
+  if (e.ctrlKey && e.key === 'Delete') { e.preventDefault(); delRow(); return; }
+  const arrows = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+  if (arrows[e.key]) {
+    e.preventDefault();
+    const [dr, dc] = arrows[e.key];
+    // Ctrl+flèche : saut au bord, comme Excel
+    if (e.ctrlKey) move(dr * rows.length, dc * cols.length, e.shiftKey); else move(dr, dc, e.shiftKey);
+  }
+  else if (e.key === 'Tab') { e.preventDefault(); move(0, e.shiftKey ? -1 : 1); }
+  else if (e.key === 'Enter') { e.preventDefault(); move(e.shiftKey ? -1 : 1, 0); }
+  else if (e.key === ' ' && meta[cols[cur.c]]?.type === 'boolean') { e.preventDefault(); startEdit(); }
+  else if (e.key === 'F2') { e.preventDefault(); startEdit(); }
+  else if (e.key === 'Delete' || e.key === 'Backspace') {
+    e.preventDefault();
+    clearSel();
+  }
+  else if (e.key === 'Escape') { anchor = null; extra = []; paint(); }
+  else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); startEdit(e.key); }
+});
+
+// --- copier / coller (TSV, compatible Excel / Sheets)
+for (const ev of ['copy', 'cut']) document.addEventListener(ev, e => {
+  if (document.querySelector('dialog[open]') || editing || !rows.length) return;
+  if (extra.length) setStatus('Plusieurs plages : seule la dernière est copiée', true); // comme Excel, pas de copie multi-plages
+  const { r0, r1, c0, c1 } = range();
+  const lines = [];
+  for (let r = r0; r <= r1; r++) lines.push(cols.slice(c0, c1 + 1).map(col => rows[r][col] ?? '').join('\t'));
+  e.clipboardData.setData('text/plain', lines.join('\n'));
+  e.preventDefault();
+  if (e.type === 'cut') for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) save(r, c, ''); // couper = copier puis vider
+});
+document.addEventListener('paste', async e => {
+  if (document.querySelector('dialog[open]') || editing || !rows.length) return;
+  e.preventDefault();
+  const grid = e.clipboardData.getData('text/plain').replace(/\r/g, '').replace(/\n$/, '').split('\n').map(l => l.split('\t'));
+  // ajoute les lignes manquantes si le collage déborde
+  while (cur.r + grid.length > rows.length) await addRow(true);
+  grid.forEach((line, i) => line.forEach((v, j) => {
+    if (cur.c + j < cols.length) save(cur.r + i, cur.c + j, v);
+  }));
+  anchor = { r: cur.r + grid.length - 1, c: Math.min(cols.length - 1, cur.c + grid[0].length - 1) };
+  paint();
+});
+
+// --- lignes
+async function addRow(silent) {
+  if (searching) return setStatus('Vue de recherche : lecture seule', true);
+  try {
+    const row = await api('POST', '/api/leads');
+    appendRow(row); // l'événement row_add a pu arriver avant la réponse : appendRow l'ignore alors
+    if (!silent) { cur.c = 0; anchor = null; extra = []; goPage(pages() - 1, rows.length - 1); setStatus('Ligne ajoutée'); }
+  } catch (e) { setStatus('Erreur : ' + e.message, true); throw e; }
+}
+async function delRow() {
+  if (searching) return setStatus('Vue de recherche : lecture seule', true);
+  if (!rows.length) return;
+  const idx = new Set();
+  eachSel(r => idx.add(r));
+  if (!await ask({ title: 'Supprimer des lignes', text: `Supprimer ${idx.size} ligne(s) ?`, ok: 'Supprimer' })) return;
+  const r0 = Math.min(...idx);
+  try {
+    const ids = new Set([...idx].map(r => rows[r].id));
+    for (const id of ids) await api('DELETE', `/api/leads/${id}`);
+    rows = rows.filter(x => !ids.has(x.id)); // par id : des événements distants ont pu décaler les index
+    anchor = null; extra = []; cur.r = Math.min(r0, Math.max(0, rows.length - 1));
+    render(); setStatus('Supprimé');
+  } catch (e) { setStatus('Erreur : ' + e.message, true); load(); }
+}
+$('#add').onclick = () => addRow();
+
+// --- recherche : copie locale figée, filtrée, en lecture seule ; ni présence envoyée ni mises à jour reçues
+let searching = false, snapshot = [];
+function enterSearch() {
+  if (searching) return $('#q').focus();
+  endEdit(true);
+  sendBin(new Uint8Array([4])); // les autres ne voient plus notre curseur ni notre sélection
+  searching = true;
+  snapshot = structuredClone(rows);
+  document.body.classList.add('searching');
+  $('#search').hidden = true; $('#add').hidden = true; $('#searchbar').hidden = false;
+  $('#q').value = ''; $('#q').focus();
+  setStatus('Vue de recherche — lecture seule, non synchronisée');
+}
+function filterSearch() {
+  const q = $('#q').value.trim().toLowerCase();
+  // "#42" : identifiant exact ; "42" : identifiant exact ou contenu ; dates : affichée (10/12/2026) ou ISO (2026-12-10)
+  const id = /^#?\d+$/.test(q) ? +q.replace('#', '') : null;
+  const hit = row => row.id === id || (!q.startsWith('#') && cols.some(c => {
+    const shown = fmt(c, row[c]).toLowerCase();
+    return shown.includes(q) || (/date/.test(meta[c].type) && String(row[c] ?? '').includes(q));
+  }));
+  rows = !q ? [...snapshot] : snapshot.filter(hit);
+  page = 0; cur = { r: 0, c: cur.c }; anchor = null; extra = [];
+  render();
+  setStatus(`${rows.length} résultat(s) — lecture seule, non synchronisée`);
+}
+function exitSearch() {
+  if (!searching) return;
+  searching = false; snapshot = [];
+  document.body.classList.remove('searching');
+  $('#search').hidden = false; $('#add').hidden = false; $('#searchbar').hidden = true;
+  lastPtr = ''; lastSel = ''; sendPage();
+  load().catch(e => setStatus('Erreur : ' + e.message, true)); // données à jour (ignorées pendant la recherche)
+}
+$('#search').onclick = enterSearch;
+$('#searchexit').onclick = exitSearch;
+$('#q').addEventListener('input', filterSearch);
+$('#q').addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); exitSearch(); }
+  else if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); $('#q').blur(); } // vers la grille (navigation clavier)
+  e.stopPropagation();
+});
+$('#prev').onclick = () => goPage(page - 1);
+// saisie du numéro de page : chiffres seulement, valide seulement entre 1 et le nombre de pages
+const pageNum = $('#pagenum');
+pageNum.addEventListener('input', () => {
+  pageNum.value = pageNum.value.replace(/\D/g, '');
+  const n = +pageNum.value;
+  pageNum.classList.toggle('bad', !pageNum.value || n < 1 || n > pages());
+});
+pageNum.addEventListener('keydown', e => {
+  e.stopPropagation(); // la grille ne reçoit pas les chiffres tapés
+  if (e.key === 'Enter') {
+    const n = +pageNum.value;
+    if (n >= 1 && n <= pages()) { pageNum.blur(); goPage(n - 1); }
+  } else if (e.key === 'Escape') pageNum.blur();
+});
+pageNum.addEventListener('blur', updatePager); // saisie abandonnée ou invalide : on remet la page courante
+pageNum.addEventListener('focus', () => pageNum.select());
+$('#next').onclick = () => goPage(page + 1);
+// annonce sa page au serveur : les curseurs ne circulent qu'entre sessions de la même page
+function sendPage() { lastPtr = ''; lastSel = ''; sendBin(new Uint8Array([11, page & 255, page >> 8])); }
+
+// --- modale nouvelle propriété
+const dlg = $('#coldlg'), form = $('#colform'), slot = $('#defslot'), colErr = $('#colerr');
+const optLines = () => form.elements.options.value.split('\n').map(o => o.trim()).filter(Boolean);
+function defaultInput(type) {
+  $('#optrow').hidden = type !== 'enum';
+  if (type === 'date') return dateDefaultInput();
+  if (type === 'enum') {
+    const keep = form.elements.default?.value ?? '';
+    slot.innerHTML = '<select name="default"><option value="">(aucune)</option>' + optLines().map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('') + '</select>';
+    form.elements.default.value = optLines().includes(keep) ? keep : '';
+    return;
+  }
+  slot.innerHTML = type === 'boolean'
+    ? '<select name="default"><option value="">(aucune)</option><option value="1">oui</option><option value="0">non</option></select>'
+    : `<input name="default" autocomplete="off" type="${{ integer: 'number', decimal: 'number', date: 'date' }[type] || 'text'}"${type === 'decimal' ? ' step="any"' : ''}${type === 'text' ? ' maxlength="255"' : ''}>`;
+}
+// date par défaut : aucune, fixe, aujourd'hui, ou aujourd'hui ± N jours/semaines/mois/ans → champ caché "default"
+function dateDefaultInput() {
+  slot.innerHTML = `<input type="hidden" name="default">
+    <select data-k="mode"><option value="">(aucune)</option><option value="fixed">Date fixe</option><option value="today">Aujourd'hui</option><option value="rel">Relative à aujourd'hui</option></select>
+    <input data-k="date" type="date">
+    <span data-k="rel" class="rel"><select data-k="sign"><option value="+">+</option><option value="-">−</option></select>
+    <input data-k="n" type="number" min="1" max="10000" value="7">
+    <select data-k="unit">${Object.entries(UNITS).map(([k, l]) => `<option value="${k}">${l[1]}</option>`).join('')}</select></span>`;
+  const q = k => slot.querySelector(`[data-k=${k}]`), hidden = slot.querySelector('[name=default]');
+  const sync = () => {
+    const mode = q('mode').value;
+    q('date').hidden = mode !== 'fixed'; q('rel').hidden = mode !== 'rel';
+    hidden.value = mode === 'fixed' ? q('date').value : mode === 'today' ? 'today' : mode === 'rel' ? `today${q('sign').value}${Math.max(1, +q('n').value || 1)}${q('unit').value}` : '';
+  };
+  slot.oninput = slot.onchange = sync;
+  // valeur existante → contrôles (appelé après form.reset et chargement)
+  hidden.load = v => {
+    const m = /^today(?:([+-])(\d+)([dwmy]))?$/.exec(v || '');
+    q('mode').value = !v ? '' : !m ? 'fixed' : m[1] ? 'rel' : 'today';
+    if (m?.[1]) { q('sign').value = m[1]; q('n').value = m[2]; q('unit').value = m[3]; }
+    else if (v && !m) q('date').value = v;
+    sync();
+  };
+  sync();
+}
+const ruleDlg = $('#ruledlg'), ruleList = $('#rulelist');
+const OPS = { eq: 'est égal à', neq: 'est différent de', contains: 'contient', gt: 'est supérieur à', lt: 'est inférieur à', empty: 'est vide', notempty: "n'est pas vide" };
+const COLORS = { green: 'Vert', red: 'Rouge', orange: 'Orange', yellow: 'Jaune', blue: 'Bleu', grey: 'Gris' };
+const opts = (o, sel) => Object.entries(o).map(([k, l]) => `<option value="${esc(k)}"${k === sel ? ' selected' : ''}>${esc(l)}</option>`).join('');
+function ruleRow(r = { col: cols[0], op: 'eq', value: '', color: 'green' }) {
+  const div = document.createElement('div');
+  div.className = 'rule';
+  div.innerHTML = `<select name="col">${opts(Object.fromEntries(cols.map(c => [c, c])), r.col)}</select>
+    <select name="op">${opts(OPS, r.op)}</select>
+    <input name="value" value="${esc(r.value)}" placeholder="valeur" maxlength="255">
+    <select name="color">${opts(COLORS, r.color)}</select>
+    <button type="button" title="Supprimer la règle">×</button>`;
+  const sync = () => { div.querySelector('[name=value]').style.visibility = ['empty', 'notempty'].includes(div.querySelector('[name=op]').value) ? 'hidden' : ''; };
+  div.querySelector('[name=op]').onchange = sync; sync();
+  div.querySelector('button').onclick = () => div.remove();
+  ruleList.appendChild(div);
+}
+function openRuleDialog() {
+  endEdit(true);
+  ruleList.innerHTML = ''; $('#ruleerr').textContent = '';
+  rules.forEach(ruleRow);
+  ruleDlg.showModal();
+}
+$('#ruleadd').onclick = () => ruleRow();
+$('#rulecancel').onclick = () => ruleDlg.close();
+$('#ruleform').addEventListener('submit', async e => {
+  e.preventDefault();
+  const next = [...ruleList.children].map(d => Object.fromEntries(['col', 'op', 'value', 'color'].map(k => [k, d.querySelector(`[name=${k}]`).value])));
+  try {
+    await persistRules(next);
+    ruleDlg.close(); setStatus('Couleurs enregistrées');
+  } catch (err) { $('#ruleerr').textContent = err.message; }
+});
+
+let editCol = null; // null = création, sinon nom de la propriété modifiée
+function openColDialog(col) {
+  endEdit(true);
+  closeMenu();
+  editCol = col ?? null;
+  form.reset(); colErr.textContent = '';
+  const f = form.elements, m = col && meta[col];
+  $('#coltitle').textContent = col ? 'Modifier la propriété' : 'Nouvelle propriété';
+  form.querySelector('[type=submit]').textContent = col ? 'Enregistrer' : 'Créer';
+  f.type.disabled = !!col; // changer le type d'une colonne existante : pas géré
+  $('#rorow').hidden = !!col; f.readonly.checked = false; // lecture seule : fixée à la création
+  f.type.value = m ? m.type : 'text';
+  f.options.value = m?.options?.join('\n') ?? '';
+  defaultInput(f.type.value);
+  if (m) { f.name.value = col; f.default.load ? f.default.load(m.default ?? '') : f.default.value = m.default ?? ''; }
+  dlg.showModal();
+  form.elements.name.focus();
+}
+form.elements.type.addEventListener('change', e => defaultInput(e.target.value));
+// nom de colonne : espaces → _ et minuscules pendant la frappe
+form.elements.name.addEventListener('input', e => {
+  const el = e.target, pos = el.selectionStart, v = el.value.toLowerCase().replace(/\s/g, '_');
+  if (v !== el.value) { el.value = v; el.setSelectionRange(pos, pos); }
+});
+form.elements.options.addEventListener('input', () => defaultInput('enum')); // le défaut se choisit parmi les choix saisis
+$('#colcancel').onclick = () => dlg.close();
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = form.elements;
+  try {
+    if (editCol) {
+      const c = await api('PATCH', `/api/column/${encodeURIComponent(editCol)}`, { name: f.name.value, default: f.default.value, ...(meta[editCol].type === 'enum' && { options: optLines() }) });
+      if (c.name !== editCol) {
+        cols[cols.indexOf(editCol)] = c.name; delete meta[editCol];
+        rows.forEach(r => { r[c.name] = r[editCol]; delete r[editCol]; });
+        rules.forEach(r => { if (r.col === editCol) r.col = c.name; });
+        if (sort?.col === editCol) sort.col = c.name;
+      }
+      meta[c.name] = c;
+      dlg.close(); render(); setStatus(`Propriété « ${c.name} » modifiée`);
+      return;
+    }
+    const c = await api('POST', '/api/columns', { name: f.name.value, type: f.type.value, default: f.default.value, options: f.type.value === 'enum' ? optLines() : [], readonly: f.readonly.checked });
+    cols.push(c.name); meta[c.name] = c;
+    rows.forEach(row => row[c.name] = c.value);
+    dlg.close(); render(); setStatus(`Propriété « ${c.name} » ajoutée`);
+  } catch (err) { colErr.textContent = err.message; }
+});
+
+me.then(user => { myColor = user.color; }); // utilisateur, curseur et déconnexion : app.js
+
+// --- curseurs partagés (WebSocket binaire, protocole décrit dans src/presence.rs)
+// Positions en repère grille (id de ligne + colonne + fraction 0-255 dans la cellule) : indépendantes du scroll, de la taille d'écran et du tri.
+const wrap = $('.wrap'), remotes = $('#remotes'), peers = new Map();
+let away = false, sock = null, mySid = 0, pendingPtr = null, lastPtr = '', selQueued = false, lastSel = '';
+const isColor = c => /^#[0-9a-f]{3,8}$/i.test(c);
+const rowIndex = id => rows.findIndex(r => r.id === id);
+
+function sendBin(bytes) {
+  if (searching && new Uint8Array(bytes)[0] !== 4) return; // en recherche : invisible pour les autres
+  if (away && new Uint8Array(bytes)[0] !== 9) return; // absent : on n'envoie plus rien, sauf le retour
+  if (sock?.readyState === 1) sock.send(bytes);
+}
+
+function connect() {
+  sock = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  sock.binaryType = 'arraybuffer';
+  sock.onopen = () => { if (away) { away = false; sendBin(new Uint8Array([8])); away = true; return; } sendPage(); queueSelection(); if (editing) sendLock(editing.id, editing.c); };
+  sock.onmessage = e => typeof e.data === 'string' ? onText(JSON.parse(e.data)) : onBin(new DataView(e.data));
+  sock.onclose = () => {
+    peers.forEach(p => { p.cur.remove(); p.sel.remove(); }); peers.clear(); locks.clear(); applyLocks();
+    setTimeout(connect, 1500 + Math.random() * 1500); // reconnexion
+  };
+}
+
+function onText(m) {
+  if (m.type === 'hello') mySid = m.sid;
+  if (searching && ['cell', 'cells', 'order', 'row_add', 'row_del', 'schema'].includes(m.type)) return; // vue figée : rechargée à la sortie
+  if (m.type === 'cell') return remoteCell(m);
+  if (m.type === 'cells') return m.cells.forEach(remoteCell);
+  if (m.type === 'order') return remoteOrder(m);
+  if (m.type === 'row_add') return appendRow(m.row);
+  if (m.type === 'row_del') return remoteRowDel(m.id);
+  if (m.type === 'schema') { endEdit(true); return load().catch(e => setStatus('Erreur : ' + e.message, true)); }
+  if (m.type !== 'join' || m.sid === mySid || peers.has(m.sid)) return;
+  const color = isColor(m.color) ? m.color : '#000';
+  const cur = document.createElement('div');
+  cur.className = 'rcur'; cur.hidden = true;
+  cur.innerHTML = arrowSvg(color) + `<span style="background:${color}">${esc(m.name)}</span><div class="bubble" hidden style="background:${color}"></div>`;
+  const sel = document.createElement('div');
+  sel.className = 'rsel'; sel.hidden = true; sel.style.borderColor = color;
+  sel.innerHTML = `<b style="background:${color}">${esc(m.name)}</b>`;
+  remotes.append(sel, cur);
+  peers.set(m.sid, { cur, sel, ptr: null, range: null, name: m.name, color });
+}
+
+function onBin(v) {
+  const type = v.getUint8(0), p = peers.get(v.getUint16(1, true));
+  const sid = v.getUint16(1, true);
+  if (type === 3) { if (p) { p.cur.remove(); p.sel.remove(); peers.delete(sid); } locks.delete(sid); applyLocks(); return; }
+  if (type === 7) { // verrou refusé : quelqu'un a pris la cellule juste avant
+    if (editing && editing.id === v.getUint32(3, true) && editing.c === fromSrvCol(v.getUint16(7, true))) endEdit(false);
+    return setStatus(`En cours d'édition par ${p?.name ?? 'quelqu\'un'}`, true);
+  }
+  if (type === 6 && sid === mySid) { // verrou expiré côté serveur (2 min sans enregistrement)
+    if (editing) { endEdit(true); setStatus('Verrou expiré après 2 minutes d\'inactivité', true); }
+    return;
+  }
+  if (type === 8) { if (p) { p.away = true; place(p); } locks.delete(sid); return applyLocks(); }
+  if (type === 9) { if (p) { p.away = false; place(p); } return; }
+  if (type === 5) { locks.set(sid, { row: v.getUint32(3, true), col: fromSrvCol(v.getUint16(7, true)) }); return applyLocks(); }
+  if (type === 6) { locks.delete(sid); return applyLocks(); }
+  if (!p) return;
+  if (type === 12) { // bulle de chat : texte brut (textContent, jamais du HTML)
+    const b = p.cur.querySelector('.bubble'), text = new TextDecoder().decode(new Uint8Array(v.buffer, v.byteOffset + 3, v.byteLength - 3));
+    b.textContent = text; b.hidden = !text;
+    clearTimeout(p.chatT);
+    if (text) p.chatT = setTimeout(() => { b.hidden = true; }, 10000); // filet si le message de fin se perd
+    return;
+  }
+  if (type === 1) p.ptr = { row: v.getUint32(3, true), col: v.getUint16(7, true), fx: v.getUint8(9), fy: v.getUint8(10) };
+  else if (type === 10) p.ptr = { abs: true, x: v.getUint16(3, true), y: v.getUint16(5, true) };
+  else if (type === 4) { p.ptr = null; p.range = null; } // souris sortie du tableau
+  else if (type === 2) p.range = { ra: v.getUint32(3, true), ca: v.getUint16(7, true), rb: v.getUint32(9, true), cb: v.getUint16(13, true) };
+  place(p);
+}
+
+// coordonnées d'une cellule dans le repère du contenu défilant
+// géométrie de la grille mesurée une fois par rendu (table-layout fixe, lignes de hauteur égale) :
+// placer un curseur ou lire la souris ne force plus de recalcul de mise en page
+let geo = null, wrapRect = null, gsx = 0, gsy = 0;
+function measure() {
+  const table = tbody.parentElement, ths = [...thead.rows[0].cells].slice(1, cols.length + 1), first = tbody.rows[0];
+  geo = {
+    x: ths.map(th => table.offsetLeft + th.offsetLeft), w: ths.map(th => th.offsetWidth),
+    y0: table.offsetTop + (first ? first.offsetTop : thead.offsetHeight), rowH: first ? first.offsetHeight : 39,
+  };
+  wrapRect = wrap.getBoundingClientRect(); gsx = wrap.scrollLeft; gsy = wrap.scrollTop;
+}
+function cellBox(r, c) {
+  if (!geo || !onPage(r) || r >= rows.length || c < 0 || c >= geo.x.length) return null;
+  return { x: geo.x[c], y: geo.y0 + (r - pageStart()) * geo.rowH, w: geo.w[c], h: geo.rowH };
+}
+
+function place(p) {
+  if (p.away) { p.cur.hidden = p.sel.hidden = true; return; }
+  const pr = p.ptr && !p.ptr.abs && rowIndex(p.ptr.row), pb = p.ptr?.abs ? { x: p.ptr.x, y: p.ptr.y, w: 0, h: 0 } : p.ptr && pr >= 0 && cellBox(pr, p.ptr.col);
+  p.cur.hidden = !pb;
+  if (pb) {
+    const x = pb.x + (p.ptr.abs ? 0 : p.ptr.fx / 255 * pb.w) - 3, y = pb.y + (p.ptr.abs ? 0 : p.ptr.fy / 255 * pb.h) - 2;
+    if (p.x != null && !p.cur.hidden) steer(p, x - p.x, y - p.y);
+    p.x = x; p.y = y;
+    p.cur.style.transform = `translate(${x}px, ${y}px)`;
+  }
+  let a = null, b = null;
+  if (p.range) {
+    const ra = rowIndex(p.range.ra), rb = rowIndex(p.range.rb);
+    if (ra >= 0 && rb >= 0) {
+      a = cellBox(Math.min(ra, rb), Math.min(p.range.ca, p.range.cb));
+      b = cellBox(Math.max(ra, rb), Math.max(p.range.ca, p.range.cb));
+    }
+  }
+  p.sel.hidden = !(a && b);
+  if (a && b) {
+    p.sel.style.transform = `translate(${a.x}px, ${a.y}px)`;
+    p.sel.style.width = (b.x + b.w - a.x) + 'px';
+    p.sel.style.height = (b.y + b.h - a.y) + 'px';
+  }
+}
+function placeAll() { peers.forEach(place); }
+// oriente la flèche dans le sens du déplacement, puis la redresse à l'arrêt
+function steer(p, dx, dy) {
+  if (dx * dx + dy * dy < 9) return; // micro-mouvements : pas de tremblement
+  const target = Math.atan2(dy, dx) * 180 / Math.PI + 135; // la flèche au repos pointe en haut à gauche (-135°)
+  setAngle(p, target);
+  clearTimeout(p.rest);
+  p.rest = setTimeout(() => setAngle(p, 0), 350);
+}
+function setAngle(p, target) {
+  const cur = p.angle ?? 0;
+  p.angle = cur + ((target - cur + 540) % 360 - 180); // plus court chemin, pas de tour complet
+  p.cur.firstElementChild.style.transform = `rotate(${p.angle}deg)`;
+}
+
+// --- verrous d'édition et modifications distantes
+const locks = new Map(); // sid → { row (id), col (index) }
+function lockedBy(r, c) {
+  const id = rows[r]?.id;
+  for (const [sid, l] of locks) if (l.row === id && l.col === c) return peers.get(sid)?.name ?? 'quelqu\'un';
+  return null;
+}
+const lockedTds = new Set(); // cellules marquées : pas de parcours des 30 000 cellules à chaque verrou
+function applyLocks() {
+  lockedTds.forEach(td => { td.classList.remove('locked'); td.removeAttribute('title'); });
+  lockedTds.clear();
+  for (const [sid, l] of locks) {
+    const p = peers.get(sid), td = cell(rowIndex(l.row), l.col);
+    if (!td) continue;
+    lockedTds.add(td);
+    td.classList.add('locked');
+    td.style.setProperty('--lk', p?.color ?? '#000');
+    td.title = `En cours d'édition par ${p?.name ?? 'quelqu\'un'}`;
+  }
+}
+// verrous : le serveur compte les colonnes sans les automatiques (created_at, updated_at) ; l'affichage, si
+const editableCols = () => cols.filter(c => !ro(c));
+const toSrvCol = c => editableCols().indexOf(cols[c]);
+const fromSrvCol = i => cols.indexOf(editableCols()[i]);
+function sendLock(id, c) {
+  c = toSrvCol(c);
+  if (c < 0) return;
+  const b = new DataView(new ArrayBuffer(7));
+  b.setUint8(0, 5); b.setUint32(1, id, true); b.setUint16(5, c, true);
+  sendBin(b.buffer);
+}
+// colonnes automatiques : created_at en tête, updated_at en fin, hors ordre enregistré
+const AUTO_COLS = ['created_at', 'updated_at'];
+function remoteOrder(m) {
+  if (m.cols.join() === cols.filter(c => !AUTO_COLS.includes(c)).join()) return; // déjà à jour (notre propre déplacement)
+  endEdit(true);
+  const curCol = cols[cur.c];
+  cols = ['created_at', ...m.cols, 'updated_at'].filter(c => c in meta);
+  cur.c = Math.max(0, cols.indexOf(curCol)); anchor = null; extra = [];
+  render();
+}
+function remoteCell(m) {
+  const r = rowIndex(m.id), c = cols.indexOf(m.col);
+  if (r < 0 || c < 0) return;
+  rows[r][m.col] = m.value;
+  setUpdated(rows[r], m.updated_at);
+  if (editing && editing.r === r && editing.c === c) return; // ne pas écraser sa propre saisie
+  const td = cell(r, c);
+  td.textContent = fmt(m.col, m.value);
+  paintCell(td, m.col, m.value);
+  applyLocks();
+}
+function remoteRowDel(id) {
+  if (rowIndex(id) < 0) return;
+  const curId = rows[cur.r]?.id;
+  rows = rows.filter(x => x.id !== id);
+  const r = rowIndex(curId);
+  cur.r = r >= 0 ? r : Math.max(0, Math.min(cur.r, rows.length - 1)); anchor = null; extra = [];
+  render();
+}
+
+// envoi : au plus une trame par image affichée, et seulement si la position a changé
+function flushPtr() {
+  const p = pendingPtr; pendingPtr = null;
+  const key = !p ? 'out' : p.abs ? `a${p.x}:${p.y}` : `${p.row}:${p.col}:${p.fx}:${p.fy}`;
+  if (key === lastPtr) return;
+  const reentering = lastPtr === 'out';
+  lastPtr = key;
+  if (reentering && p) { lastSel = ''; queueSelection(); } // retour dans le tableau : la sélection réapparaît
+  if (!p) return sendBin(new Uint8Array([4]));
+  if (p.abs) { // hors cellule (en-tête, vide sous le tableau) : pixels dans le contenu défilant
+    const b = new DataView(new ArrayBuffer(5));
+    b.setUint8(0, 10); b.setUint16(1, p.x, true); b.setUint16(3, p.y, true);
+    return sendBin(b.buffer);
+  }
+  const b = new DataView(new ArrayBuffer(9));
+  b.setUint8(0, 1); b.setUint32(1, p.row, true); b.setUint16(5, p.col, true); b.setUint8(7, p.fx); b.setUint8(8, p.fy);
+  sendBin(b.buffer);
+}
+let ptrFrame = 0;
+const PTR_MS = 33; // ~30 envois/s max, quelle que soit la fréquence de l'écran
+function queuePtr(p) { pendingPtr = p; ptrFrame ||= setTimeout(() => { ptrFrame = 0; flushPtr(); }, PTR_MS); }
+wrap.addEventListener('mousemove', e => {
+  const td = e.target.closest('td[data-r]');
+  if (!td) {
+    if (!wrapRect) return;
+    const u16 = n => Math.max(0, Math.min(65535, Math.round(n)));
+    return queuePtr({ abs: true, x: u16(e.clientX - wrapRect.left + gsx), y: u16(e.clientY - wrapRect.top + gsy) });
+  }
+  const r = +td.dataset.r, c = +td.dataset.c, b = cellBox(r, c), clamp = n => Math.max(0, Math.min(255, Math.round(n)));
+  if (!b) return;
+  const x = e.clientX - wrapRect.left + gsx, y = e.clientY - wrapRect.top + gsy;
+  queuePtr({ row: rows[r].id, col: c, fx: clamp((x - b.x) / b.w * 255), fy: clamp((y - b.y) / b.h * 255) });
+});
+wrap.addEventListener('mouseleave', () => { queuePtr(null); endEdit(true); }); // souris hors du tableau : on valide et on libère le verrou
+
+function queueSelection() {
+  if (selQueued) return;
+  selQueued = true;
+  requestAnimationFrame(() => {
+    selQueued = false;
+    if (!rows.length) return;
+    const a = anchor || cur, ra = rows[a.r]?.id, rb = rows[cur.r]?.id;
+    if (ra == null || rb == null) return;
+    const key = `${ra}:${a.c}:${rb}:${cur.c}`;
+    if (key === lastSel) return;
+    lastSel = key;
+    const b = new DataView(new ArrayBuffer(13));
+    b.setUint8(0, 2); b.setUint32(1, ra, true); b.setUint16(5, a.c, true); b.setUint32(7, rb, true); b.setUint16(11, cur.c, true);
+    sendBin(b.buffer);
+  });
+}
+window.addEventListener('resize', () => { measure(); placeAll(); });
+wrap.addEventListener('scroll', () => { gsx = wrap.scrollLeft; gsy = wrap.scrollTop; }, { passive: true });
+document.addEventListener('visibilitychange', () => { if (document.hidden) endEdit(true); });
+
+// --- absence (AFK) : 2 min sans souris ni clavier → invisible pour les autres
+const AFK_MS = 120_000, afkDlg = $('#afkdlg');
+let lastActivity = Date.now();
+for (const ev of ['mousemove', 'mousedown', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, () => { lastActivity = Date.now(); }, { passive: true });
+setInterval(() => {
+  if (away || Date.now() - lastActivity < AFK_MS) return;
+  endEdit(true);
+  closeMenu();
+  sendBin(new Uint8Array([8]));
+  away = true; // après l'envoi : la trame 8 doit partir
+  afkDlg.showModal();
+}, 5000);
+afkDlg.addEventListener('close', () => {
+  away = false;
+  lastActivity = Date.now();
+  sendBin(new Uint8Array([9]));
+  lastPtr = ''; lastSel = ''; queueSelection(); // réapparaît avec sa sélection actuelle
+});
+
+connect();
+
+load().catch(e => setStatus("Erreur : " + e.message, true)).finally(pageReady);
+</script>
+</body>
+</html>

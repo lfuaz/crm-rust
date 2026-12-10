@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CRM — Connexion</title>
+<style>
+  * { box-sizing: border-box; border-radius: 0 !important; }
+  body { margin: 0; min-height: 100vh; display: grid; grid-template-columns: 1fr 1fr; font: 14px/1.4 "Inter", system-ui, sans-serif; color: #000; background: #fff; }
+  .side { background: #000; color: #fff; padding: 48px; display: flex; flex-direction: column; justify-content: space-between; }
+  .brand { font-weight: 800; font-size: 15px; letter-spacing: .14em; text-transform: uppercase; }
+  .side h2 { font-size: 44px; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; margin: 0; max-width: 420px; }
+  .side small { color: #777; font-size: 12px; }
+  /* dot art : deux trames de points décalées, masquées par des formes floues qui dérivent → moiré abstrait */
+  .side { position: relative; overflow: hidden; isolation: isolate; }
+  .side > * { position: relative; z-index: 1; }
+  .side::before, .side::after { content: ""; position: absolute; inset: -20%; z-index: 0; pointer-events: none; }
+  .side::before {
+    background: radial-gradient(circle, #fff 1.8px, transparent 2.2px) 0 0 / 12px 12px;
+    -webkit-mask: radial-gradient(closest-side, #000 55%, transparent) 78% 30% / 55% 45% no-repeat, radial-gradient(closest-side, #000 40%, transparent) 30% 78% / 40% 32% no-repeat;
+            mask: radial-gradient(closest-side, #000 55%, transparent) 78% 30% / 55% 45% no-repeat, radial-gradient(closest-side, #000 40%, transparent) 30% 78% / 40% 32% no-repeat;
+    opacity: .85; animation: drift 26s ease-in-out infinite alternate;
+  }
+  .side::after {
+    background: radial-gradient(circle, #fff 3px, transparent 3.5px) 9px 9px / 24px 24px;
+    -webkit-mask: conic-gradient(from 210deg at 60% 55%, transparent, #000 25%, transparent 45%), linear-gradient(transparent 30%, #000);
+            mask: conic-gradient(from 210deg at 60% 55%, transparent, #000 25%, transparent 45%), linear-gradient(transparent 30%, #000);
+    -webkit-mask-composite: source-in; mask-composite: intersect;
+    opacity: .45; animation: drift 34s ease-in-out infinite alternate-reverse;
+  }
+  @keyframes drift { to { transform: translate(6%, -5%) rotate(4deg); } }
+  @media (prefers-reduced-motion: reduce) { .side::before, .side::after { animation: none; } }
+  main { display: flex; align-items: center; justify-content: center; padding: 48px; }
+  form { width: 100%; max-width: 360px; display: grid; gap: 18px; }
+  h1 { margin: 0 0 6px; font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
+  label { display: grid; gap: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+  input { font: inherit; font-size: 15px; font-weight: 400; text-transform: none; letter-spacing: 0; padding: 11px 12px; border: 1px solid #000; background: #fff; outline: none; }
+  input:focus { box-shadow: inset 0 0 0 1px #000; }
+  button { font: inherit; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 13px; border: 1px solid #000; background: #000; color: #fff; cursor: pointer; }
+  button:hover { background: #333; }
+  button:disabled { opacity: .5; cursor: wait; }
+  .err { color: #c00; font-size: 13px; min-height: 1.2em; }
+  .switch { font-size: 13px; color: #666; }
+  .switch a { color: #000; font-weight: 600; cursor: pointer; text-decoration: underline; }
+  [hidden] { display: none !important; }
+  @media (max-width: 760px) { body { grid-template-columns: 1fr; } .side { display: none; } }
+</style>
+</head>
+<body>
+<aside class="side">
+  <div class="brand">CRM</div>
+  <h2>Vos leads, en un seul tableau.</h2>
+  <small>Accès réservé.</small>
+</aside>
+<main>
+  <form id="f" novalidate>
+    <h1 id="title">Connexion</h1>
+    <label id="namefield" hidden>Nom affiché <input name="name" autocomplete="name" maxlength="100"></label>
+    <label>Email <input name="email" type="email" autocomplete="email" required autofocus></label>
+    <label>Mot de passe <input name="password" type="password" autocomplete="current-password" required></label>
+    <div class="err" id="err" role="alert"></div>
+    <button id="submit">Se connecter</button>
+    <div class="switch" id="switch" hidden></div>
+  </form>
+</main>
+<script>
+const f = document.getElementById('f'), err = document.getElementById('err');
+let mode = 'login', signup = false;
+
+function setMode(m) {
+  mode = m;
+  const reg = m === 'register';
+  document.getElementById('title').textContent = reg ? 'Créer un compte' : 'Connexion';
+  document.getElementById('submit').textContent = reg ? 'Créer le compte' : 'Se connecter';
+  document.getElementById('namefield').hidden = !reg;
+  f.password.autocomplete = reg ? 'new-password' : 'current-password';
+  const sw = document.getElementById('switch');
+  sw.hidden = !signup;
+  sw.innerHTML = reg ? 'Déjà un compte ? <a data-m="login">Se connecter</a>' : 'Pas de compte ? <a data-m="register">Créer un compte</a>';
+  err.textContent = '';
+}
+document.getElementById('switch').addEventListener('click', e => { if (e.target.dataset.m) setMode(e.target.dataset.m); });
+
+fetch('/api/auth/me').then(r => r.json()).then(d => {
+  if (d.user) return location.replace('/');
+  signup = d.signup;
+  setMode('login');
+});
+
+f.addEventListener('submit', async e => {
+  e.preventDefault();
+  err.textContent = '';
+  const body = { email: f.email.value, password: f.password.value };
+  if (mode === 'register') body.name = f.name.value;
+  const btn = document.getElementById('submit');
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/auth/' + mode, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error(await res.text());
+    location.replace('/');
+  } catch (ex) { err.textContent = ex.message; f.password.value = ''; f.password.focus(); }
+  finally { btn.disabled = false; }
+});
+</script>
+</body>
+</html>

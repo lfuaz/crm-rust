@@ -1,0 +1,6 @@
+target/
+# données et secrets locaux : jamais publiés
+*.db*
+.env*
+.archive/
+__pycache__/

@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>CRM — Insight</title>
+<link rel="stylesheet" href="/app.css">
+<style>
+  body, button, nav a, label, select { cursor: var(--cursor, default) !important; }
+  .content { flex: 1; overflow: auto; padding: 24px 32px 40px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid #000; margin-bottom: 24px; }
+  .kpi { padding: 16px 18px; border-right: 1px solid #e6e6e6; }
+  .kpi:last-child { border-right: 0; }
+  .kpi .label { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #777; }
+  .kpi .value { margin-top: 6px; font-size: 28px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+  .card { border: 1px solid #000; padding: 16px 18px 12px; min-width: 0; }
+  .card.wide { grid-column: 1 / -1; }
+  .card h2 { margin: 0 0 2px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .card p { margin: 0 0 12px; color: #777; font-size: 12px; }
+  .card .box { position: relative; height: 260px; }
+  .card h2 .del { float: right; border: 0; padding: 0 4px; background: none; color: #bbb; font-size: 14px; line-height: 1; }
+  .card h2 .del:hover { color: #c00; background: none; }
+  .card .empty { color: #999; padding: 40px 0; text-align: center; }
+  #range { padding: 8px 10px; border: 1px solid #000; font: inherit; background: #fff; }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand">CRM</div>
+  <nav><a href="/">Leads</a><a class="active" href="/insight.html">Insight</a></nav>
+  <div class="me"><span class="dot" id="medot"></span><span id="mename"></span><span>▴</span></div>
+</aside>
+<main>
+  <header>
+    <h1>Insight</h1>
+    <span id="status"></span>
+    <select id="range" title="Période">
+      <option value="7">7 derniers jours</option>
+      <option value="30" selected>30 derniers jours</option>
+      <option value="90">90 derniers jours</option>
+      <option value="365">12 derniers mois</option>
+      <option value="730">2 dernières années</option>
+      <option value="1825">5 dernières années</option>
+      <option value="all">Tout l'historique</option>
+    </select>
+  </header>
+  <div class="content">
+    <div class="kpis">
+      <div class="kpi"><div class="label">Leads</div><div class="value" id="k-total">—</div></div>
+      <div class="kpi"><div class="label">Créés sur la période</div><div class="value" id="k-period">—</div></div>
+      <div class="kpi"><div class="label">Moyenne / jour</div><div class="value" id="k-avg">—</div></div>
+      <div class="kpi"><div class="label">Aujourd'hui</div><div class="value" id="k-today">—</div></div>
+    </div>
+    <div class="grid">
+      <div class="card wide"><h2 id="t-day">Créations par jour</h2><p id="p-day">Nombre de lignes créées sur la période</p><div class="box"><canvas id="c-day"></canvas></div></div>
+      <div class="card"><h2>Total cumulé</h2><p id="p-cumul">Nombre de leads au fil du temps</p><div class="box"><canvas id="c-cumul"></canvas></div></div>
+      <div class="card"><h2>Par heure de la journée</h2><p>À quelle heure les lignes sont créées, sur la période</p><div class="box"><canvas id="c-hour"></canvas></div></div>
+    </div>
+    <!-- graphes ajoutés par les agents (outil MCP add_chart) -->
+    <div class="grid" id="custom" style="margin-top:24px"></div>
+  </div>
+</main>
+<script src="/vendor/chart.umd.min.js"></script>
+<script src="/app.js"></script>
+<script>
+// DA : noir et blanc, angles droits, pas d'animation superflue
+Chart.defaults.font.family = '"Inter", system-ui, sans-serif';
+Chart.defaults.font.size = 11;
+Chart.defaults.color = '#777';
+Chart.defaults.borderColor = '#eee';
+Chart.defaults.animation = false;
+Chart.defaults.plugins.legend.display = false;
+Chart.defaults.plugins.tooltip.backgroundColor = '#000';
+Chart.defaults.plugins.tooltip.cornerRadius = 0;
+Chart.defaults.plugins.tooltip.displayColors = false;
+
+const status = document.getElementById('status');
+const fmtDay = d => d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
+const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+let created = [], charts = {}, leads = [], custom = [], types = {};
+
+function chart(id, config) {
+  charts[id]?.destroy();
+  charts[id] = new Chart(document.getElementById(id), config);
+}
+const axes = { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { precision: 0 } } };
+
+// regroupement selon la durée : jour (≤ 6 mois), semaine (≤ 2 ans), mois au-delà
+const weekStart = d => { const x = new Date(d); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; }; // lundi
+const UNITS = {
+  day: { key: d => isoDay(d), label: fmtDay, next: d => d.setDate(d.getDate() + 1), floor: d => d, name: 'jour' },
+  week: { key: d => isoDay(weekStart(d)), label: d => 'sem. ' + fmtDay(d), next: d => d.setDate(d.getDate() + 7), floor: weekStart, name: 'semaine' },
+  month: { key: d => isoDay(d).slice(0, 7), label: d => d.toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' }), next: d => d.setMonth(d.getMonth() + 1), floor: d => new Date(d.getFullYear(), d.getMonth(), 1), name: 'mois' },
+};
+const parse = at => new Date(at.slice(0, 10) + 'T00:00:00');
+
+function draw() {
+  const sel = document.getElementById('range').value;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const first = created.length ? parse(created.reduce((a, b) => (a < b ? a : b))) : today;
+  const start = sel === 'all' ? first : new Date(today.getTime() - (sel - 1) * 864e5);
+  const days = Math.round((today - start) / 864e5) + 1;
+  const u = UNITS[days <= 183 ? 'day' : days <= 731 ? 'week' : 'month'];
+  // une case par jour/semaine/mois de la période, même vide
+  const keys = [], labels = [];
+  for (let d = new Date(u.floor(start)); d <= today; u.next(d)) { keys.push(u.key(d)); labels.push(u.label(new Date(d))); }
+  const perDay = Object.fromEntries(keys.map(k => [k, 0])), perHour = Array(24).fill(0), startKey = isoDay(start);
+  let before = 0, inPeriod = 0;
+  for (const at of created) { // "AAAA-MM-JJ HH:MM:SS", heure du serveur
+    if (at.slice(0, 10) < startKey) { before++; continue; }
+    const k = u.key(parse(at));
+    if (k in perDay) { perDay[k]++; perHour[+at.slice(11, 13)]++; inPeriod++; }
+  }
+  document.getElementById('t-day').textContent = `Créations par ${u.name}`;
+  const counts = keys.map(k => perDay[k]);
+  let run = before;
+  const cumul = counts.map(n => (run += n));
+  const total = inPeriod;
+
+  document.getElementById('k-total').textContent = created.length.toLocaleString('fr-FR');
+  document.getElementById('k-period').textContent = total.toLocaleString('fr-FR');
+  document.getElementById('k-avg').textContent = (total / days).toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+  document.getElementById('k-today').textContent = created.filter(at => at.startsWith(isoDay(today))).length.toLocaleString('fr-FR');
+
+  chart('c-day', { type: 'bar', data: { labels, datasets: [{ data: counts, backgroundColor: '#000', hoverBackgroundColor: '#555', barPercentage: .8, categoryPercentage: .9 }] },
+    options: { maintainAspectRatio: false, scales: axes, plugins: { tooltip: { callbacks: { label: c => `${c.parsed.y} création(s)` } } } } });
+  chart('c-cumul', { type: 'line', data: { labels, datasets: [{ data: cumul, borderColor: '#000', borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, pointBackgroundColor: '#000', fill: { target: 'origin', above: 'rgba(0,0,0,.06)' }, tension: 0 }] },
+    options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { ...axes, y: { ticks: { precision: 0 } } }, plugins: { tooltip: { callbacks: { label: c => `${c.parsed.y} leads` } } } } });
+  drawCustom(startKey);
+  chart('c-hour', { type: 'bar', data: { labels: perHour.map((_, h) => `${h}h`), datasets: [{ data: perHour, backgroundColor: '#000', hoverBackgroundColor: '#555' }] },
+    options: { maintainAspectRatio: false, scales: axes, plugins: { tooltip: { callbacks: { label: c => `${c.parsed.y} création(s)` } } } } });
+}
+
+// --- graphes personnalisés : spécification stockée côté serveur, calculée ici sur les leads de la période
+const PALETTE = ['#000', '#555', '#888', '#bbb', '#2563eb', '#16a34a', '#d97706', '#e11d48', '#7c3aed', '#0891b2', '#65a30d', '#db2777'];
+const METRIC = { count: 'nombre', sum: 'somme', avg: 'moyenne' };
+const num = v => typeof v === 'number' ? v : v == null || v === '' ? NaN : Number(String(v).replace(/\s/g, '').replace(',', '.'));
+function bucket(spec, v) {
+  if (v == null || v === '') return '(vide)';
+  const t = types[spec.group_by];
+  if (t === 'boolean') return v ? 'oui' : 'non';
+  if (t === 'date' || t === 'datetime') { // colonne date : regroupée par période (clé triable)
+    const d = parse(v);
+    return spec.period === 'day' ? isoDay(d) : spec.period === 'week' ? isoDay(weekStart(d)) : spec.period === 'year' ? isoDay(d).slice(0, 4) : isoDay(d).slice(0, 7);
+  }
+  return String(v);
+}
+function aggregate(spec, rows) {
+  const acc = new Map();
+  for (const r of rows) {
+    if (!Object.entries(spec.where || {}).every(([k, v]) => String(r[k] ?? '') === String(v ?? ''))) continue;
+    const k = bucket(spec, r[spec.group_by]);
+    const a = acc.get(k) || { n: 0, s: 0, c: 0 };
+    a.n++;
+    if (spec.metric !== 'count') { const x = num(r[spec.value]); if (!isNaN(x)) { a.s += x; a.c++; } }
+    acc.set(k, a);
+  }
+  const val = a => spec.metric === 'count' ? a.n : spec.metric === 'sum' ? a.s : a.c ? a.s / a.c : 0;
+  let items = [...acc].map(([k, a]) => [k, val(a), a]);
+  const timeline = ['date', 'datetime'].includes(types[spec.group_by]);
+  if (timeline) items.sort((x, y) => x[0] < y[0] ? -1 : 1); // axe du temps : ordre chronologique, pas de regroupement
+  else {
+    items.sort((x, y) => y[1] - x[1]);
+    if (items.length > spec.limit) { // au-delà de limit : « Autres » (recalculé sur les compteurs bruts)
+      const rest = items.slice(spec.limit - 1).reduce((o, [, , a]) => ({ n: o.n + a.n, s: o.s + a.s, c: o.c + a.c }), { n: 0, s: 0, c: 0 });
+      items = [...items.slice(0, spec.limit - 1), ['Autres', val(rest)]];
+    }
+  }
+  return items;
+}
+function drawCustom(startKey) {
+  const box = document.getElementById('custom');
+  for (const id of Object.keys(charts)) if (id.startsWith('x-')) { charts[id].destroy(); delete charts[id]; }
+  box.innerHTML = '';
+  const rows = leads.filter(r => (r.created_at || '').slice(0, 10) >= startKey);
+  for (const spec of custom) {
+    const id = 'x-' + spec.id, card = document.createElement('div');
+    card.className = 'card' + (spec.wide ? ' wide' : '');
+    const what = spec.metric === 'count' ? 'nombre de leads' : `${METRIC[spec.metric]} de ${spec.value}`;
+    const filt = Object.entries(spec.where || {}).map(([k, v]) => `${k} = ${v}`).join(', ');
+    card.innerHTML = `<h2>${esc(spec.title)}<button class="del" title="Supprimer ce graphe">×</button></h2><p>${esc(what)} par ${esc(spec.group_by)}${filt ? ' · ' + esc(filt) : ''}</p><div class="box"><canvas id="${id}"></canvas></div>`;
+    card.querySelector('.del').onclick = () => removeChart(spec);
+    box.appendChild(card);
+    const items = aggregate(spec, rows);
+    if (!items.length) { card.querySelector('.box').innerHTML = '<div class="empty">Aucune donnée sur la période</div>'; continue; }
+    const round = { maximumFractionDigits: 2 };
+    const pie = spec.type === 'pie' || spec.type === 'doughnut';
+    const ds = { data: items.map(i => i[1]), backgroundColor: pie ? items.map((_, i) => PALETTE[i % PALETTE.length]) : '#000', borderColor: pie ? '#fff' : '#000', borderWidth: spec.type === 'line' ? 2 : 1, pointRadius: 0, tension: 0 };
+    chart(id, {
+      type: spec.type === 'hbar' ? 'bar' : spec.type,
+      data: { labels: items.map(i => i[0]), datasets: [ds] },
+      options: {
+        maintainAspectRatio: false, indexAxis: spec.type === 'hbar' ? 'y' : 'x',
+        scales: pie ? {} : { x: { grid: { display: false } }, y: { beginAtZero: true } },
+        plugins: { legend: { display: pie, position: 'right' }, tooltip: { callbacks: { label: c => `${(pie ? c.parsed : spec.type === 'hbar' ? c.parsed.x : c.parsed.y).toLocaleString('fr-FR', round)}` } } },
+      },
+    });
+  }
+}
+async function loadCharts() {
+  const res = await fetch('/api/op/list_charts', { method: 'POST' });
+  custom = res.ok ? await res.json() : [];
+}
+async function removeChart(spec) {
+  const res = await fetch('/api/op/delete_chart', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: spec.id }) });
+  if (!res.ok) { status.textContent = 'Erreur : ' + await res.text(); status.className = 'err'; return; }
+  custom = custom.filter(c => c.id !== spec.id); draw();
+}
+// temps réel : un graphe ajouté/supprimé arrive tout de suite (liste légère) ; les données (≈ toute la table)
+// ne sont rechargées qu'au plus une fois par minute, et seulement si l'onglet est visible
+const RELOAD_MIN_MS = 60_000;
+let stale = false, lastLoad = 0, reloadT = 0;
+function refreshSoon() {
+  stale = true;
+  if (document.hidden || reloadT) return; // onglet caché : rechargé au retour
+  reloadT = setTimeout(() => { reloadT = 0; if (stale && !document.hidden) load(); }, Math.max(0, lastLoad + RELOAD_MIN_MS - Date.now()));
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && stale) refreshSoon(); });
+function live() {
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  ws.onmessage = e => {
+    if (typeof e.data !== 'string') return;
+    const m = JSON.parse(e.data);
+    if (m.type === 'charts') loadCharts().then(draw);
+    else if (['row_add', 'row_del', 'cell', 'cells', 'schema'].includes(m.type)) refreshSoon();
+  };
+  ws.onclose = () => setTimeout(live, 3000);
+}
+
+async function load() {
+  stale = false; lastLoad = Date.now();
+  status.textContent = 'Chargement…';
+  const res = await fetch('/api/leads');
+  if (res.status === 401) return location.replace('/login.html');
+  const data = await res.json();
+  leads = data.rows; types = Object.fromEntries(data.columns.map(c => [c.name, c.type]));
+  created = leads.map(r => r.created_at).filter(Boolean);
+  await loadCharts();
+  status.textContent = '';
+  draw();
+}
+document.getElementById('range').addEventListener('change', draw);
+live();
+load().catch(e => { status.textContent = 'Erreur : ' + e.message; status.className = 'err'; }).finally(pageReady);
+</script>
+</body>
+</html>

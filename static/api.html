@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>CRM — API & MCP</title>
+<link rel="stylesheet" href="/app.css">
+<style>
+  body, button, nav a, .me, .ctx .it { cursor: var(--cursor, default) !important; }
+  /* deux colonnes à hauteur d'écran : jetons à gauche, branchement à droite ; seule la liste défile si besoin */
+  .content { flex: 1; min-height: 0; padding: 24px 32px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 24px; }
+  .card { border: 1px solid #000; padding: 18px 20px; display: flex; flex-direction: column; min-height: 0; }
+  .scroll { flex: 1; min-height: 0; overflow: auto; }
+  .tabs { display: flex; border-bottom: 1px solid #000; margin-bottom: 12px; }
+  .tabs button { border: 0; border-bottom: 3px solid transparent; padding: 8px 12px; background: none; color: #777; }
+  .tabs button:hover { background: none; color: #000; }
+  .tabs button.on { color: #000; border-bottom-color: #000; }
+  .tab { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+  .tab[hidden] { display: none; }
+  .tab pre { flex: 1; min-height: 0; }
+  .card h2 { margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .card p { margin: 0 0 12px; color: #555; }
+  form.new { display: flex; gap: 8px; }
+  form.new input { flex: 1; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid #000; outline: none; }
+  table { width: 100%; border-collapse: collapse; }
+  .scroll { margin-top: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #e6e6e6; }
+  th { position: sticky; top: 0; background: #fff; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #777; }
+  td button { padding: 4px 10px; font-size: 10px; }
+  code, pre { font: 12px/1.5 ui-monospace, monospace; }
+  pre { background: #f4f4f4; border: 1px solid #e6e6e6; padding: 10px 12px; margin: 0 0 10px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+  #fresh { border: 2px solid #000; padding: 12px 14px; margin-top: 14px; flex: none; }
+  #fresh pre { margin-bottom: 8px; }
+  #fresh b { display: block; margin-bottom: 6px; }
+  .err { color: #c00; }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand">CRM</div>
+  <nav><a href="/">Leads</a><a href="/insight.html">Insight</a></nav>
+  <div class="me"><span class="dot" id="medot"></span><span id="mename"></span><span>▴</span></div>
+</aside>
+<main>
+  <header><h1>API & MCP</h1><span id="status"></span></header>
+  <div class="content">
+    <section class="card">
+      <h2>Jetons API</h2>
+      <p>Un jeton donne les mêmes droits que votre compte, sans mot de passe. Il n'est affiché qu'une fois : copiez-le aussitôt. Révoquez-le s'il fuit.</p>
+      <form class="new" id="newform"><input name="name" placeholder="Nom du jeton, ex. Claude Code portable" maxlength="100" required autocomplete="off"><button class="primary">Créer un jeton</button></form>
+      <div id="fresh" hidden><b>Nouveau jeton (ne sera plus affiché) :</b><pre id="freshtok"></pre><button id="copy">Copier</button></div>
+      <div class="scroll"><table><thead><tr><th>Nom</th><th>Début</th><th>Créé le</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
+    </section>
+    <section class="card">
+      <h2>Brancher un agent ou un script</h2>
+      <p>Outils MCP : <code>list_leads</code>, <code>create_lead</code>, <code>update_lead</code>, <code>delete_lead</code> ; les modifications apparaissent en direct chez tout le monde. L'API REST prend l'en-tête <code>Authorization: Bearer &lt;jeton&gt;</code>.</p>
+      <div class="tabs" id="tabs">
+        <button class="on" data-tab="t-cli">Claude Code</button><button data-tab="t-json">.mcp.json</button><button data-tab="t-rest">API REST</button>
+        <button id="copyex" style="margin-left:auto">Copier</button>
+      </div>
+      <div class="tab" id="t-cli"><pre id="mcpcmd"></pre></div>
+      <div class="tab" id="t-json" hidden><pre id="mcpjson"></pre></div>
+      <div class="tab" id="t-rest" hidden><pre id="rest"></pre></div>
+    </section>
+  </div>
+</main>
+<script src="/app.js"></script>
+<script>
+const $ = s => document.querySelector(s), statusEl = $('#status');
+const TOK = '<jeton>';
+let fresh = null;
+function setStatus(msg, isErr) { statusEl.textContent = msg; statusEl.className = isErr ? 'err' : ''; }
+async function api(method, url, body) {
+  const res = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) });
+  if (res.status === 401) { location.replace('/login.html'); throw new Error('session expirée'); }
+  if (!res.ok) throw new Error(await res.text() || res.status);
+  return res.status === 204 ? null : res.json();
+}
+// exemples remplis avec le jeton tout juste créé, sinon un emplacement
+function examples() {
+  const t = fresh ?? TOK, url = location.origin + '/mcp';
+  $('#mcpcmd').textContent = `claude mcp add --transport http crm ${url} --header "Authorization: Bearer ${t}"`;
+  $('#mcpjson').textContent = JSON.stringify({ mcpServers: { crm: { type: 'http', url, headers: { Authorization: `Bearer ${t}` } } } }, null, 2);
+  $('#rest').textContent = [
+    `curl -H "Authorization: Bearer ${t}" ${location.origin}/api/leads`,
+    `curl -X POST -H "Authorization: Bearer ${t}" ${location.origin}/api/leads`,
+    `curl -X PATCH -H "Authorization: Bearer ${t}" -H "Content-Type: application/json" \\\n  -d '{"field":"nom","value":"Dupont"}' ${location.origin}/api/leads/1`,
+    `curl -X DELETE -H "Authorization: Bearer ${t}" ${location.origin}/api/leads/1`,
+  ].join('\n\n');
+}
+async function load() {
+  const list = await api('GET', '/api/tokens');
+  $('#list').innerHTML = list.length ? '' : '<tr><td colspan="4" style="color:#777">Aucun jeton</td></tr>';
+  for (const t of list) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${esc(t.name)}</td><td><code>${esc(t.prefix)}…</code></td><td>${new Date(t.created * 1000).toLocaleString('fr-FR')}</td><td><button>Révoquer</button></td>`;
+    tr.querySelector('button').onclick = () => revoke(t);
+    $('#list').appendChild(tr);
+  }
+}
+async function revoke(t) {
+  try { await api('DELETE', `/api/tokens/${t.id}`); setStatus(`Jeton « ${t.name} » révoqué`); load(); }
+  catch (e) { setStatus('Erreur : ' + e.message, true); }
+}
+$('#newform').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    const t = await api('POST', '/api/tokens', { name: e.target.name.value });
+    fresh = t.token; e.target.reset();
+    $('#freshtok').textContent = fresh; $('#fresh').hidden = false;
+    examples(); load(); setStatus(`Jeton « ${t.name} » créé`);
+  } catch (err) { setStatus('Erreur : ' + err.message, true); }
+};
+$('#copy').onclick = () => navigator.clipboard.writeText(fresh).then(() => setStatus('Jeton copié'));
+$('#tabs').onclick = e => {
+  const t = e.target.dataset.tab;
+  if (!t) return;
+  document.querySelectorAll('#tabs [data-tab]').forEach(b => b.classList.toggle('on', b === e.target));
+  document.querySelectorAll('.tab').forEach(d => d.hidden = d.id !== t);
+};
+$('#copyex').onclick = () => navigator.clipboard.writeText(document.querySelector('.tab:not([hidden]) pre').textContent).then(() => setStatus('Exemple copié'));
+examples();
+load().catch(e => setStatus("Erreur : " + e.message, true)).finally(pageReady);
+</script>
+</body>
+</html>
