@@ -2,7 +2,7 @@
 
 Un petit CRM collaboratif façon tableur : une grille éditable comme Excel, en temps réel à plusieurs, pilotable par un agent IA via MCP.
 
-Un seul binaire Rust (axum + sqlx), un front en HTML/JS vanilla sans build, SQLite par défaut ou MySQL.
+Un seul binaire Rust (axum + sqlx) qui embarque le front (HTML/JS vanilla, sans build). SQLite par défaut, MySQL par fichier de configuration.
 
 ## Fonctionnalités
 
@@ -17,8 +17,11 @@ Un seul binaire Rust (axum + sqlx), un front en HTML/JS vanilla sans build, SQLi
 ## Démarrer
 
 ```sh
-cargo run --release          # http://0.0.0.0:3100
+cargo build --release
+./target/release/crm-rust    # http://0.0.0.0:3100, base SQLite crm.db dans le dossier courant
 ```
+
+Le binaire est autonome : le front est compilé dedans, il suffit de le copier sur un serveur. En debug (`cargo run`), le front est relu depuis `static/` à chaque requête : on modifie le HTML sans recompiler.
 
 Le premier compte se crée librement sur la page de connexion. Ensuite, l'inscription est fermée, sauf avec `ALLOW_SIGNUP=1`. Pour créer un compte en ligne de commande :
 
@@ -26,9 +29,18 @@ Le premier compte se crée librement sur la page de connexion. Ensuite, l'inscri
 cargo run --release -- create-user <email> <nom> <mot de passe>
 ```
 
-### Configuration (variables d'environnement)
+### Configuration
 
-| Variable | Défaut | Rôle |
+Sans fichier de configuration, le binaire utilise SQLite. Pour MySQL ou d'autres réglages, crée un `crm.conf` à côté (modèle : [`crm.conf.example`](crm.conf.example)), ou passe `--config <fichier>` :
+
+```ini
+DATABASE_URL=mysql://crm:motdepasse@127.0.0.1:3306/crm
+BIND=0.0.0.0:3100
+```
+
+Les mêmes clés marchent en variables d'environnement, qui l'emportent sur le fichier. Une clé inconnue arrête le démarrage avec un message.
+
+| Clé | Défaut | Rôle |
 |---|---|---|
 | `DATABASE_URL` | `sqlite://crm.db?mode=rwc` | `mysql://user:mdp@hôte:3306/base` pour MySQL |
 | `BIND` | `0.0.0.0:3100` | adresse d'écoute |
@@ -42,7 +54,8 @@ Les tables sont créées et migrées au démarrage.
 
 ```sh
 python3 tools/sqlite_to_mysql.py crm.db | mysql -u root -p crm   # recrée les tables puis copie tout
-DATABASE_URL=mysql://crm:…@127.0.0.1:3306/crm cargo run --release
+echo 'DATABASE_URL=mysql://crm:…@127.0.0.1:3306/crm' > crm.conf
+./target/release/crm-rust
 ```
 
 ## Agents : MCP et API
@@ -84,6 +97,8 @@ src/auth.rs        comptes, sessions, jetons API
 src/presence.rs    WebSocket : curseurs, sélections, verrous, chat (trames binaires)
 src/ops.rs         registre des opérations (source unique pour MCP et /api/op)
 src/mcp.rs         serveur MCP (JSON-RPC sur HTTP)
+src/web.rs         front embarqué dans le binaire (relu sur disque en debug)
+src/config.rs      fichier crm.conf
 static/            pages : index (grille), insight, api, login ; app.css/app.js communs
 static/vendor/     Chart.js (MIT), servi localement
 tools/stress.py    test de charge temps réel (robots WebSocket)

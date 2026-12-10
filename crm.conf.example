@@ -1,0 +1,18 @@
+# Copier en crm.conf (à côté du binaire, ou --config <fichier>).
+# Sans fichier : SQLite crm.db dans le dossier courant.
+# Une variable d'environnement de même nom l'emporte sur ce fichier.
+
+# MySQL (sinon sqlite://crm.db?mode=rwc)
+DATABASE_URL=mysql://crm:motdepasse@127.0.0.1:3306/crm
+
+# Adresse d'écoute
+BIND=0.0.0.0:3100
+
+# 1 = inscription ouverte à tous (sinon seul le premier compte est libre)
+#ALLOW_SIGNUP=1
+
+# 1 derrière HTTPS
+#COOKIE_SECURE=1
+
+# Expiration d'un verrou de cellule inactif, en secondes
+#LOCK_TTL_SECS=120

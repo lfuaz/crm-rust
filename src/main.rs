@@ -1,7 +1,9 @@
 mod auth;
+mod config;
 mod mcp;
 mod ops;
 mod presence;
+mod web;
 
 use std::sync::{Arc, RwLock};
 
@@ -14,7 +16,6 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use sqlx::{any::AnyPoolOptions, AnyConnection, AnyPool, Row};
-use tower_http::services::{ServeDir, ServeFile};
 
 /// Colonnes de départ, créées avec la table puis inscrites dans `_columns`.
 const BASE_COLUMNS: &[&str] = &["nom", "prenom", "email", "telephone", "entreprise", "statut"];
@@ -270,8 +271,13 @@ async fn columns(conn: &mut AnyConnection) -> Result<Vec<Col>, sqlx::Error> {
         .collect())
 }
 
-#[tokio::main]
-async fn main() {
+fn main() {
+    let mut args: Vec<String> = std::env::args().collect();
+    config::load(&mut args); // avant le runtime : l'environnement n'est modifié qu'ici
+    tokio::runtime::Runtime::new().expect("runtime tokio").block_on(run(args));
+}
+
+async fn run(args: Vec<String>) {
     sqlx::any::install_default_drivers();
     let url = std::env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite://crm.db?mode=rwc".into());
     let pool = AnyPoolOptions::new().max_connections(5).connect(&url).await.expect("connexion DB");
@@ -323,7 +329,6 @@ async fn main() {
         }
     }
 
-    let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("create-user") {
         let [login, name, password] = [2, 3, 4].map(|i| args.get(i).cloned().unwrap_or_default());
         if login.is_empty() || name.is_empty() || password.is_empty() {
@@ -359,11 +364,11 @@ async fn main() {
         .route("/mcp", post(mcp::handle))
         .route("/api/ops", get(ops::list_ops))
         .route("/api/op/{name}", post(ops::rest))
-        .fallback_service(ServeDir::new("static"))
+        .fallback(web::asset)
         .layer(axum::middleware::from_fn_with_state(state.clone(), auth::require_auth))
         .with_state(state.clone());
     let app = Router::new()
-        .route_service("/login.html", ServeFile::new("static/login.html"))
+        .route("/login.html", get(web::asset))
         .route("/api/auth/login", post(auth::login))
         .route("/api/auth/register", post(auth::register))
         .route("/api/auth/logout", post(auth::logout))
