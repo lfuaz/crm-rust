@@ -273,6 +273,10 @@ async fn columns(conn: &mut AnyConnection) -> Result<Vec<Col>, sqlx::Error> {
 
 fn main() {
     let mut args: Vec<String> = std::env::args().collect();
+    if args.iter().skip(1).any(|a| matches!(a.as_str(), "--help" | "-h" | "help")) {
+        print!("{}", config::HELP);
+        return;
+    }
     config::load(&mut args); // avant le runtime : l'environnement n'est modifié qu'ici
     tokio::runtime::Runtime::new().expect("runtime tokio").block_on(run(args));
 }

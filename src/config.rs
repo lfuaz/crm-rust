@@ -31,6 +31,38 @@ fn parse(text: &str) -> Result<Vec<(String, String)>, String> {
     Ok(out)
 }
 
+pub const HELP: &str = concat!("crm-rust ", env!("CARGO_PKG_VERSION"), r#" : CRM collaboratif façon tableur (serveur web + front intégré)
+
+UTILISATION
+  crm-rust [--config <fichier>]                         démarre le serveur
+  crm-rust [--config <fichier>] create-user <email> <nom> <mot de passe>
+                                                        crée un compte sans passer par la page web
+  crm-rust --help                                       cette aide
+
+Sans réglage, le serveur écoute sur http://0.0.0.0:3100 et range ses données dans crm.db
+(SQLite) dans le dossier courant. Le premier compte se crée librement sur la page de connexion.
+
+FICHIER DE CONFIGURATION (facultatif)
+  Lu depuis --config <fichier>, sinon depuis crm.conf dans le dossier courant s'il existe.
+  Une ligne CLÉ=valeur par réglage ; les lignes vides et celles qui commencent par # sont ignorées ;
+  les guillemets autour de la valeur sont facultatifs. Une clé inconnue arrête le démarrage.
+  Une variable d'environnement de même nom l'emporte sur le fichier.
+
+  DATABASE_URL    base de données              défaut : sqlite://crm.db?mode=rwc
+                  MySQL : mysql://utilisateur:motdepasse@hôte:3306/base (tables créées au démarrage)
+  BIND            adresse et port d'écoute     défaut : 0.0.0.0:3100 (127.0.0.1:3100 = cette machine seulement)
+  ALLOW_SIGNUP    1 = inscription ouverte à tous ; sinon seul le premier compte est libre
+  COOKIE_SECURE   1 derrière HTTPS (cookie de session marqué Secure)
+  LOCK_TTL_SECS   secondes avant qu'un verrou de cellule inactif tombe   défaut : 120
+
+EXEMPLE (crm.conf)
+  # base MySQL, accessible seulement depuis cette machine
+  DATABASE_URL=mysql://crm:motdepasse@127.0.0.1:3306/crm
+  BIND=127.0.0.1:3100
+
+Agents IA : créer un jeton dans le menu profil → API & MCP, serveur MCP sur /mcp.
+"#);
+
 /// Retire `--config <fichier>` des arguments et charge le fichier dans l'environnement du processus.
 /// À appeler avant de démarrer le runtime (aucun autre thread ne lit l'environnement à ce moment).
 pub fn load(args: &mut Vec<String>) {
@@ -55,7 +87,7 @@ pub fn load(args: &mut Vec<String>) {
 }
 
 fn fail(msg: &str) -> ! {
-    eprintln!("configuration : {msg}");
+    eprintln!("configuration : {msg}\n(détail des réglages : crm-rust --help)");
     std::process::exit(2);
 }
 

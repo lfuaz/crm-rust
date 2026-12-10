@@ -38,7 +38,7 @@ DATABASE_URL=mysql://crm:motdepasse@127.0.0.1:3306/crm
 BIND=0.0.0.0:3100
 ```
 
-Les mêmes clés marchent en variables d'environnement, qui l'emportent sur le fichier. Une clé inconnue arrête le démarrage avec un message.
+`crm-rust --help` affiche l'aide complète du fichier de configuration. Les mêmes clés marchent en variables d'environnement, qui l'emportent sur le fichier. Une clé inconnue arrête le démarrage avec un message.
 
 | Clé | Défaut | Rôle |
 |---|---|---|
